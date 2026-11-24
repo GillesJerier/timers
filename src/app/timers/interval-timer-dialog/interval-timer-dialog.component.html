@@ -20,13 +20,13 @@
 
 <section class="workout-section" (click)="onPauseIntervalTimer()">
     <h2>ROUND: {{currentRound}}</h2>
-    <section fxLayout="column" fxLayoutAlign="center center" class="countdown" *ngIf="workTime">
+    <section class="fx-col fx-center countdown" *ngIf="workTime">
         <p class="title">WORK</p>
         <p class="timer workTimer">{{workTime}}</p>
         <p>seconds </p>
     </section>
 
-    <section fxLayout="column" fxLayoutAlign="center center" class="countdown" *ngIf="restTime">
+    <section class="fx-col fx-center countdown" *ngIf="restTime">
         <p class="title">REST</p>
         <p class="timer restTime">{{restTime}}</p>
         <p>seconds</p>

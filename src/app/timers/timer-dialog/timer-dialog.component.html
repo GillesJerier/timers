@@ -9,7 +9,7 @@
 </audio>
 
 <mat-dialog-content>
-    <section fxLayout="column" fxLayoutAlign="center center" class="workout-section" (click)="onPauseResumeTimer()">
+    <section class="fx-col fx-center workout-section" (click)="onPauseResumeTimer()">
         <p class="countdown-timer">
             {{countdown.minutes | timer}} : {{countdown.seconds | timer}}
         </p>
