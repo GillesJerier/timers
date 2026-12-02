@@ -1,9 +1,11 @@
-import {Component, Input, OnInit, ViewChild} from '@angular/core';
+import {ChangeDetectionStrategy, Component, Input, OnInit, ViewChild} from '@angular/core';
 import {TimersService} from "../timers.service";
 import {MatDialog} from "@angular/material/dialog";
 import {TimerDialogComponent} from "../timer-dialog/timer-dialog.component";
 
 @Component({
+    standalone: false,
+    changeDetection: ChangeDetectionStrategy.Eager,
     selector: 'app-countdown',
     templateUrl: './countdown.component.html',
     styleUrls: ['./countdown.component.scss']

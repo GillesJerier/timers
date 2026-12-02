@@ -1,7 +1,9 @@
-import {Component, OnInit} from '@angular/core';
+import {ChangeDetectionStrategy, Component, OnInit} from '@angular/core';
 import {TimersService} from "./timers.service";
 
 @Component({
+    standalone: false,
+    changeDetection: ChangeDetectionStrategy.Eager,
     selector: 'app-timers',
     templateUrl: './timers.component.html',
     styleUrls: ['./timers.component.scss']

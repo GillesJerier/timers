@@ -4,6 +4,21 @@ html, body {
   height: 100%;
 }
 
+/* Keep the pre-MDC Angular Material look: dialog content inherits the page
+   typography (MDC otherwise forces a fixed line-height, 16px greyed text) and
+   the select field has no filled background. */
+html {
+  --mat-dialog-supporting-text-color: rgba(0, 0, 0, 0.87);
+  --mat-dialog-supporting-text-font: Roboto, "Helvetica Neue", sans-serif;
+  --mat-dialog-supporting-text-size: 1em;
+  --mat-dialog-supporting-text-line-height: normal;
+  --mat-dialog-supporting-text-tracking: normal;
+  --mat-dialog-supporting-text-weight: 400;
+  --mat-form-field-filled-container-color: transparent;
+  --mat-form-field-focus-state-layer-opacity: 0;
+  --mat-form-field-hover-state-layer-opacity: 0;
+}
+
 body {
   margin: 0;
   font: 400 62.5% Roboto, "Helvetica Neue", sans-serif !important;
@@ -16,7 +31,36 @@ body {
 }
 
 .timer-dialog-container {
-  .mat-dialog-container {
+  .mat-mdc-dialog-surface {
     background: linear-gradient(180deg, #95a1f0, white);
   }
+}
+
+/* Flexbox helpers replacing the discontinued @angular/flex-layout directives
+   (fxLayout / fxLayoutAlign="center center" / fxLayoutGap). */
+.fx-row,
+.fx-col {
+  display: flex;
+  box-sizing: border-box;
+}
+
+.fx-row {
+  flex-direction: row;
+}
+
+.fx-col {
+  flex-direction: column;
+}
+
+.fx-center {
+  place-content: center;
+  align-items: center;
+}
+
+.gap-20px {
+  gap: 20px;
+}
+
+.gap-2rem {
+  gap: 2rem;
 }

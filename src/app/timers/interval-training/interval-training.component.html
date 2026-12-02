@@ -1,22 +1,16 @@
 <div class="timers">
-    <section fxLayout="column" fxLayoutAlign="center center" fxLayoutGap="2rem">
+    <section class="fx-col fx-center gap-2rem">
 
-        <div class="dialog-content" fxLayout="column" fxLayoutAlign="center center">
-            <div fxLayout="row"
-                 fxLayoutAlign="center center"
-                 fxLayoutGap="2rem" class="selector round-selector" (click)="onOpenInputDialog('rounds')">
+        <div class="fx-col fx-center dialog-content">
+            <div class="fx-row fx-center gap-2rem selector round-selector" (click)="onOpenInputDialog('rounds')">
                 <span>ROUNDS</span>
                 <span>{{intervalTimer.rounds}}</span>
             </div>
-            <div fxLayout="row"
-                 fxLayoutAlign="center center"
-                 fxLayoutGap="2rem" class="selector work-selector" (click)="onOpenInputDialog('work')">
+            <div class="fx-row fx-center gap-2rem selector work-selector" (click)="onOpenInputDialog('work')">
                 <span>WORK</span>
                 <span>{{intervalTimer.work}}</span>
             </div>
-            <div fxLayout="row"
-                 fxLayoutAlign="center center"
-                 fxLayoutGap="2rem" class="selector rest-selector" (click)="onOpenInputDialog('rest')">
+            <div class="fx-row fx-center gap-2rem selector rest-selector" (click)="onOpenInputDialog('rest')">
                 <span>REST</span>
                 <span>{{intervalTimer.rest}}</span>
             </div>

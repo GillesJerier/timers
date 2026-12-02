@@ -4,18 +4,14 @@
 </audio>
 
 <div class="timers">
-    <section fxLayout="column" fxLayoutAlign="center center" fxLayoutGap="2rem">
+    <section class="fx-col fx-center gap-2rem">
 
-        <div class="dialog-content" fxLayout="column" fxLayoutAlign="center center">
-            <div fxLayout="row"
-                 fxLayoutAlign="center center"
-                 fxLayoutGap="2rem" class="selector minutes-selector" (click)="onOpenInputDialog('minutes')">
+        <div class="fx-col fx-center dialog-content">
+            <div class="fx-row fx-center gap-2rem selector minutes-selector" (click)="onOpenInputDialog('minutes')">
                 <span>MINUTES</span>
                 <span>{{capTime.minutes}}</span>
             </div>
-            <div fxLayout="row"
-                 fxLayoutAlign="center center"
-                 fxLayoutGap="2rem" class="selector seconds-selector" (click)="onOpenInputDialog('seconds')">
+            <div class="fx-row fx-center gap-2rem selector seconds-selector" (click)="onOpenInputDialog('seconds')">
                 <span>SECONDS</span>
                 <span>{{capTime.seconds}}</span>
             </div>
