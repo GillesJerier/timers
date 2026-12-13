@@ -1,0 +1,163 @@
+package com.gorilla.timer.timer
+
+import android.content.Context
+import android.content.Intent
+import android.os.SystemClock
+import androidx.core.content.ContextCompat
+import com.gorilla.timer.core.Cue
+import com.gorilla.timer.core.CueDetector
+import com.gorilla.timer.core.SegmentKind
+import com.gorilla.timer.core.Timeline
+import com.gorilla.timer.core.TimerEngine
+import com.gorilla.timer.core.TimerSnapshot
+import com.gorilla.timer.core.Workout
+import com.gorilla.timer.data.HistoryEntry
+import com.gorilla.timer.data.Storage
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/** Everything the timer screen needs to draw one frame. */
+data class TimerState(
+    val workout: Workout,
+    val snapshot: TimerSnapshot,
+    /** Round split times (ms since the block started) by block index, for blocks counted by hand. */
+    val roundSplits: Map<Int, List<Long>>,
+) {
+    val roundsInCurrentBlock: Int get() = roundSplits[snapshot.segment.blockIndex]?.size ?: 0
+}
+
+/**
+ * The one running workout of the app. The UI calls the commands; [TimerService] drives [tick]
+ * while a workout runs, so time keeps flowing with the screen off.
+ */
+object TimerController {
+    private lateinit var appContext: Context
+    private lateinit var storage: Storage
+
+    private var engine: TimerEngine? = null
+    private var detector: CueDetector? = null
+    private var workout: Workout? = null
+    private var lastSnapshot: TimerSnapshot? = null
+    private var startedAtEpochMs = 0L
+    private var historySaved = false
+    private val splits = mutableMapOf<Int, MutableList<Long>>()
+
+    private val _state = MutableStateFlow<TimerState?>(null)
+    val state: StateFlow<TimerState?> = _state.asStateFlow()
+
+    fun init(context: Context, storage: Storage) {
+        appContext = context.applicationContext
+        this.storage = storage
+    }
+
+    private fun now() = SystemClock.elapsedRealtime()
+
+    @Synchronized
+    fun start(workout: Workout) {
+        val segments = Timeline.build(workout)
+        if (segments.isEmpty()) return
+        val e = TimerEngine(segments)
+        this.workout = workout
+        engine = e
+        detector = CueDetector(segments, storage.settings.value.cueOptions())
+        lastSnapshot = null
+        historySaved = false
+        splits.clear()
+        startedAtEpochMs = System.currentTimeMillis()
+        e.start(now())
+        publish(e.snapshot(now()))
+        ContextCompat.startForegroundService(appContext, Intent(appContext, TimerService::class.java))
+    }
+
+    @Synchronized
+    fun togglePause() {
+        val e = engine ?: return
+        if (e.isPaused) e.resume(now()) else e.pause(now())
+        publish(e.snapshot(now()))
+    }
+
+    /** Skips the current phase, or finishes an uncapped For Time. */
+    @Synchronized
+    fun endSegment() {
+        val e = engine ?: return
+        e.endCurrentSegment(now())
+        publish(e.snapshot(now()))
+    }
+
+    /** Ends the workout early but keeps it (and saves it to history). */
+    @Synchronized
+    fun finishNow() {
+        val e = engine ?: return
+        e.finishNow(now())
+        publish(e.snapshot(now()))
+    }
+
+    @Synchronized
+    fun addRound() {
+        val e = engine ?: return
+        val snap = e.snapshot(now())
+        if (snap.finished || !snap.segment.tracksRounds) return
+        splits.getOrPut(snap.segment.blockIndex) { mutableListOf() } += snap.elapsedInSegmentMs
+        publish(snap)
+    }
+
+    @Synchronized
+    fun removeRound() {
+        val e = engine ?: return
+        val snap = e.snapshot(now())
+        splits[snap.segment.blockIndex]?.removeLastOrNull()
+        publish(snap)
+    }
+
+    /** Throws the workout away and stops the service. */
+    @Synchronized
+    fun reset() {
+        engine = null
+        workout = null
+        detector = null
+        lastSnapshot = null
+        splits.clear()
+        _state.value = null
+        appContext.stopService(Intent(appContext, TimerService::class.java))
+    }
+
+    /** Called by the service loop: advances the state and returns the cues to play. */
+    @Synchronized
+    fun tick(): List<Cue> {
+        val e = engine ?: return emptyList()
+        val snap = e.snapshot(now())
+        val cues = if (snap.paused) emptyList() else detector?.cuesBetween(lastSnapshot, snap).orEmpty()
+        lastSnapshot = snap
+        publish(snap)
+        if (snap.finished) saveHistory(snap)
+        return cues
+    }
+
+    private fun publish(snap: TimerSnapshot) {
+        val w = workout ?: return
+        _state.value = TimerState(w, snap, splits.mapValues { it.value.toList() })
+    }
+
+    private fun saveHistory(snap: TimerSnapshot) {
+        if (historySaved) return
+        historySaved = true
+        val w = workout ?: return
+        val segments = engine?.segments ?: return
+        val prepMs = segments.firstOrNull()?.takeIf { it.kind == SegmentKind.PREPARE }?.durationMs ?: 0L
+        val workMs = (snap.totalElapsedMs - prepMs).coerceAtLeast(0L)
+        if (workMs < 1_000) return // stopped during the countdown: nothing worth keeping
+        val completed = segments.last().let { last ->
+            snap.segmentIndex == segments.lastIndex && snap.elapsedInSegmentMs == (last.durationMs ?: snap.elapsedInSegmentMs)
+        }
+        storage.addHistory(
+            HistoryEntry(
+                startedAtEpochMs = startedAtEpochMs,
+                workout = w,
+                workMs = workMs,
+                rounds = splits.mapValues { it.value.size },
+                completed = completed,
+            ),
+        )
+    }
+}

@@ -1,0 +1,33 @@
+# Gorilla Timer (Android)
+
+A native Android workout timer (Kotlin + Jetpack Compose), for personal use, installed from an APK.
+
+## Features
+- **Modes:** For Time (optional cap), AMRAP, EMOM, Tabata, Custom intervals, and Mix (chain any of them with rests).
+- Get-ready countdown, big digital clock (portrait and landscape), colour per phase, round counter with splits.
+- Beeps, voice cues in English or French ("Go", "Rest", "Round 3", "Halfway", "One minute left"…), vibration.
+- Keeps running with the screen off: a foreground service with a notification (pause / stop) and a wake lock.
+- Presets, workout history and settings, stored on the phone.
+
+## Layout
+- `core/`: the timer engine, pure Kotlin with unit tests (`./gradlew -PcoreOnly=true :core:test` runs without the Android SDK).
+- `app/`: the Android app (screens, service, sounds, storage).
+
+## Getting the APK
+The **Android APK** GitHub Actions workflow builds the app on every push that touches `android/`,
+then publishes it as the release `apk-latest`. On the phone, open
+`https://github.com/GillesJerier/timers/releases/latest/download/gorilla-timer.apk`,
+then allow your browser to install unknown apps.
+
+## Signing
+Every update must be signed with the same key, or Android refuses it. The workflow reads the key from two
+repository secrets (Settings → Secrets and variables → Actions):
+- `SIGNING_KEYSTORE_BASE64`: the keystore file, base64-encoded
+- `SIGNING_PASSWORD`: its password (key alias `gorilla`)
+
+Without them the APK is signed with a throwaway debug key, so an update needs the old app uninstalled first.
+Keep a copy of the keystore somewhere safe: if it's lost, the app has to be uninstalled (losing presets and history) before
+a build signed with a new key can be installed. Never commit it.
+
+To build locally with the Android SDK: `./gradlew :app:assembleRelease`, with a `keystore.properties` file
+(`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) next to `settings.gradle.kts`.
