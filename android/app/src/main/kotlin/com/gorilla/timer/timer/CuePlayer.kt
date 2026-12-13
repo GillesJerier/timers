@@ -12,6 +12,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import com.gorilla.timer.R
 import com.gorilla.timer.core.Cue
 import com.gorilla.timer.core.SegmentKind
@@ -46,7 +47,6 @@ class CuePlayer(context: Context, private val storage: Storage) {
         .build()
 
     @Volatile private var ttsReady = false
-    private var ttsLanguage: String? = null
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
         ttsReady = status == TextToSpeech.SUCCESS
     }.apply {
@@ -117,12 +117,45 @@ class CuePlayer(context: Context, private val storage: Storage) {
     private fun speak(text: String, flush: Boolean = false) {
         val s = storage.settings.value
         if (!s.voice || !ttsReady) return
-        if (ttsLanguage != s.voiceLanguage) {
-            tts.language = if (s.voiceLanguage == "fr") Locale.FRENCH else Locale.US
-            ttsLanguage = s.voiceLanguage
-        }
+        applyVoice(s.voiceLanguage, s.voiceNames[s.voiceLanguage], s.voicePitch, s.voiceRate)
         audioManager.requestAudioFocus(focusRequest)
         tts.speak(text, if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, Bundle(), text)
+    }
+
+    private var appliedVoice: String? = null
+
+    /** Sets language, voice, pitch and speed, only when they changed since the last line. */
+    private fun applyVoice(language: String, voiceName: String?, pitch: Float, rate: Float) {
+        val key = "$language|$voiceName|$pitch|$rate"
+        if (key == appliedVoice) return
+        tts.language = if (language == "fr") Locale.FRENCH else Locale.US
+        if (voiceName != null) {
+            runCatching { tts.voices?.firstOrNull { it.name == voiceName } }.getOrNull()?.let { tts.voice = it }
+        }
+        tts.setPitch(pitch)
+        tts.setSpeechRate(rate)
+        appliedVoice = key
+    }
+
+    /** The phone's voices for a language ("en"/"fr"), offline ones first. Empty until the engine is ready. */
+    fun voicesFor(language: String): List<Voice> {
+        if (!ttsReady) return emptyList()
+        val voices = runCatching { tts.voices }.getOrNull() ?: return emptyList()
+        return voices
+            .filter { it.locale.language == language && !it.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) }
+            .sortedWith(compareBy<Voice>({ it.isNetworkConnectionRequired }, { it.locale.country != defaultCountry(language) }, { it.name }))
+    }
+
+    private fun defaultCountry(language: String) = if (language == "fr") "FR" else "US"
+
+    /** Speaks a sample line with the current settings, cutting off any line still playing. */
+    fun sample() {
+        val s = storage.settings.value
+        if (!ttsReady) return
+        applyVoice(s.voiceLanguage, s.voiceNames[s.voiceLanguage], s.voicePitch, s.voiceRate)
+        audioManager.requestAudioFocus(focusRequest)
+        val text = if (s.voiceLanguage == "fr") "Round 3. C'est parti !" else "Round 3. Go!"
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, Bundle(), "sample")
     }
 
     private fun releaseFocusIfIdle() {

@@ -19,6 +19,12 @@ data class Settings(
     val voice: Boolean = true,
     /** "en" or "fr". */
     val voiceLanguage: String = if (Locale.getDefault().language == "fr") "fr" else "en",
+    /** Chosen text-to-speech voice name, by language ("en"/"fr"); absent = the engine's default. */
+    val voiceNames: Map<String, String> = emptyMap(),
+    /** 1.0 = normal; lower is deeper. */
+    val voicePitch: Float = 1.0f,
+    /** 1.0 = normal speed. */
+    val voiceRate: Float = 1.0f,
     /** Speak "3, 2, 1" instead of beeping. */
     val voiceCountdown: Boolean = false,
     val vibrate: Boolean = true,

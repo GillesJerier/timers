@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,6 +40,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -71,6 +73,7 @@ fun SetupScreen(
 ) {
     var workout by remember(initial) { mutableStateOf(initial) }
     var savedId by remember(initial) { mutableStateOf(presetId) }
+    var naming by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -90,12 +93,7 @@ fun SetupScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 OutlinedButton(
-                    onClick = {
-                        val preset = Preset(id = savedId ?: java.util.UUID.randomUUID().toString(), workout = workout)
-                        storage.savePreset(preset)
-                        savedId = preset.id
-                        scope.launch { snackbar.showSnackbar("Saved to presets") }
-                    },
+                    onClick = { naming = true },
                     modifier = Modifier.weight(1f).height(56.dp),
                 ) {
                     Icon(Icons.Filled.Save, contentDescription = null)
@@ -122,14 +120,6 @@ fun SetupScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            OutlinedTextField(
-                value = workout.name,
-                onValueChange = { workout = workout.copy(name = it.take(40)) },
-                label = { Text("Name") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Spacer(Modifier.height(8.dp))
 
             if (workout.type == WorkoutType.MIX) {
                 MixEditor(workout.blocks) { workout = workout.copy(blocks = it) }
@@ -155,6 +145,44 @@ fun SetupScreen(
             )
         }
     }
+    if (naming) {
+        PresetNameDialog(
+            initialName = workout.name,
+            updating = savedId != null,
+            onDismiss = { naming = false },
+            onSave = { name ->
+                workout = workout.copy(name = name)
+                val preset = Preset(id = savedId ?: java.util.UUID.randomUUID().toString(), workout = workout)
+                storage.savePreset(preset)
+                savedId = preset.id
+                naming = false
+                scope.launch { snackbar.showSnackbar("Saved \"$name\" to presets") }
+            },
+        )
+    }
+}
+
+/** Asks for the preset's name; the only place where a workout gets named. */
+@Composable
+private fun PresetNameDialog(initialName: String, updating: Boolean, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(initialName) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (updating) "Update preset" else "Save preset") },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(40) },
+                label = { Text("Name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name.trim()) }, enabled = name.isNotBlank()) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 fun modeTitle(type: WorkoutType) = when (type) {
