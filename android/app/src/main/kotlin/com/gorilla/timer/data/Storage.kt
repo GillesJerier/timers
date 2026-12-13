@@ -1,0 +1,107 @@
+package com.gorilla.timer.data
+
+import android.content.Context
+import com.gorilla.timer.core.CueOptions
+import com.gorilla.timer.core.Workout
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
+import java.util.Locale
+import java.util.UUID
+
+@Serializable
+data class Settings(
+    val sound: Boolean = true,
+    val voice: Boolean = true,
+    /** "en" or "fr". */
+    val voiceLanguage: String = if (Locale.getDefault().language == "fr") "fr" else "en",
+    /** Speak "3, 2, 1" instead of beeping. */
+    val voiceCountdown: Boolean = false,
+    val vibrate: Boolean = true,
+    val keepScreenOn: Boolean = true,
+    val prepSeconds: Int = 10,
+    val countdownSeconds: Int = 3,
+    val halfway: Boolean = true,
+    val oneMinuteLeft: Boolean = true,
+    val minuteMarks: Boolean = true,
+) {
+    fun cueOptions() = CueOptions(
+        countdownSeconds = countdownSeconds,
+        halfway = halfway,
+        oneMinuteLeft = oneMinuteLeft,
+        minuteMarks = minuteMarks,
+    )
+}
+
+@Serializable
+data class Preset(val id: String = UUID.randomUUID().toString(), val workout: Workout)
+
+@Serializable
+data class HistoryEntry(
+    val id: String = UUID.randomUUID().toString(),
+    val startedAtEpochMs: Long,
+    val workout: Workout,
+    /** Time spent in the workout itself, without the get-ready countdown. */
+    val workMs: Long,
+    /** Rounds counted with the "+1 round" button, by block index; absent when not counted. */
+    val rounds: Map<Int, Int> = emptyMap(),
+    val completed: Boolean,
+)
+
+/** Settings, presets and history, kept as JSON in SharedPreferences and exposed as flows. */
+class Storage(context: Context) {
+    private val prefs = context.getSharedPreferences("gorilla_timer", Context.MODE_PRIVATE)
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private val _settings = MutableStateFlow(read("settings", Settings.serializer()) ?: Settings())
+    val settings: StateFlow<Settings> = _settings.asStateFlow()
+
+    private val _presets = MutableStateFlow(read("presets", ListSerializer(Preset.serializer())) ?: emptyList())
+    val presets: StateFlow<List<Preset>> = _presets.asStateFlow()
+
+    private val _history = MutableStateFlow(read("history", ListSerializer(HistoryEntry.serializer())) ?: emptyList())
+    val history: StateFlow<List<HistoryEntry>> = _history.asStateFlow()
+
+    fun updateSettings(change: (Settings) -> Settings) {
+        val s = change(_settings.value)
+        _settings.value = s
+        write("settings", Settings.serializer(), s)
+    }
+
+    /** Adds the preset, or replaces the one with the same id. */
+    fun savePreset(preset: Preset) {
+        val list = _presets.value.toMutableList()
+        val i = list.indexOfFirst { it.id == preset.id }
+        if (i >= 0) list[i] = preset else list.add(0, preset)
+        setPresets(list)
+    }
+
+    fun deletePreset(id: String) = setPresets(_presets.value.filterNot { it.id == id })
+
+    private fun setPresets(list: List<Preset>) {
+        _presets.value = list
+        write("presets", ListSerializer(Preset.serializer()), list)
+    }
+
+    fun addHistory(entry: HistoryEntry) = setHistory(listOf(entry) + _history.value)
+
+    fun deleteHistory(id: String) = setHistory(_history.value.filterNot { it.id == id })
+
+    fun clearHistory() = setHistory(emptyList())
+
+    private fun setHistory(list: List<HistoryEntry>) {
+        _history.value = list
+        write("history", ListSerializer(HistoryEntry.serializer()), list)
+    }
+
+    private fun <T> read(key: String, serializer: KSerializer<T>): T? =
+        prefs.getString(key, null)?.let { runCatching { json.decodeFromString(serializer, it) }.getOrNull() }
+
+    private fun <T> write(key: String, serializer: KSerializer<T>, value: T) {
+        prefs.edit().putString(key, json.encodeToString(serializer, value)).apply()
+    }
+}

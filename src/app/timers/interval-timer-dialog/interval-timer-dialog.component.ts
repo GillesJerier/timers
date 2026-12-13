@@ -1,9 +1,11 @@
-import {Component, Inject, OnDestroy, OnInit, ViewChild} from '@angular/core';
+import {ChangeDetectionStrategy, Component, Inject, OnDestroy, OnInit, ViewChild} from '@angular/core';
 import {BehaviorSubject, Subject, Subscription} from "rxjs";
 import {MAT_DIALOG_DATA} from "@angular/material/dialog";
 import {TimersService} from "../timers.service";
 
 @Component({
+    standalone: false,
+    changeDetection: ChangeDetectionStrategy.Eager,
     selector: 'app-interval-timer-dialog',
     templateUrl: './interval-timer-dialog.component.html',
     styleUrls: ['./interval-timer-dialog.component.scss']

@@ -15,7 +15,6 @@ import {TimerDialogComponent} from './timer-dialog/timer-dialog.component';
 import {MatIconModule} from "@angular/material/icon";
 import {IntervalTimerDialogComponent} from './interval-timer-dialog/interval-timer-dialog.component';
 import {InputDialogComponent} from "./input-dialog/input-dialog.component";
-import {FlexLayoutModule} from "@angular/flex-layout";
 
 @NgModule({
     declarations: [
@@ -28,7 +27,6 @@ import {FlexLayoutModule} from "@angular/flex-layout";
     ],
     imports: [
         CommonModule,
-        FlexLayoutModule,
         FormsModule,
         MatProgressSpinnerModule,
         MatProgressBarModule,
@@ -37,16 +35,11 @@ import {FlexLayoutModule} from "@angular/flex-layout";
         MatInputModule,
         MatSelectModule,
         MatButtonModule,
-        MatDialogModule,
         MatIconModule
     ],
     exports: [
         CountdownComponent,
         IntervalTrainingComponent
-    ],
-    entryComponents: [
-        TimerDialogComponent,
-        IntervalTimerDialogComponent
     ]
 })
 export class TimersModule {

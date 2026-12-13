@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A gorilla face, drawn inside the 66dp safe zone of an adaptive icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- ears -->
+    <path android:fillColor="#FF262626" android:pathData="M23,56a7,7 0,1 0,14 0a7,7 0,1 0,-14 0z" />
+    <path android:fillColor="#FF262626" android:pathData="M71,56a7,7 0,1 0,14 0a7,7 0,1 0,-14 0z" />
+    <path android:fillColor="#FF6D4C41" android:pathData="M26.5,56a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0z" />
+    <path android:fillColor="#FF6D4C41" android:pathData="M74.5,56a3.5,3.5 0,1 0,7 0a3.5,3.5 0,1 0,-7 0z" />
+    <!-- head, with a crest on top -->
+    <path android:fillColor="#FF262626" android:pathData="M29,56a25,27 0,1 0,50 0a25,27 0,1 0,-50 0z" />
+    <path android:fillColor="#FF262626" android:pathData="M40,34 Q54,18 68,34 Z" />
+    <!-- face mask: two eye lobes and the muzzle -->
+    <path android:fillColor="#FF8D6E63" android:pathData="M37,53a9,9 0,1 0,18 0a9,9 0,1 0,-18 0z" />
+    <path android:fillColor="#FF8D6E63" android:pathData="M53,53a9,9 0,1 0,18 0a9,9 0,1 0,-18 0z" />
+    <path android:fillColor="#FF8D6E63" android:pathData="M38,67a16,12 0,1 0,32 0a16,12 0,1 0,-32 0z" />
+    <!-- heavy brow -->
+    <path android:fillColor="#FF1A1A1A" android:pathData="M35,47 Q54,38 73,47 L73,50 Q54,43 35,50 Z" />
+    <!-- eyes -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M43,54a3,3 0,1 0,6 0a3,3 0,1 0,-6 0z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M59,54a3,3 0,1 0,6 0a3,3 0,1 0,-6 0z" />
+    <path android:fillColor="#FF000000" android:pathData="M44.5,54.5a1.6,1.6 0,1 0,3.2 0a1.6,1.6 0,1 0,-3.2 0z" />
+    <path android:fillColor="#FF000000" android:pathData="M60.5,54.5a1.6,1.6 0,1 0,3.2 0a1.6,1.6 0,1 0,-3.2 0z" />
+    <!-- nostrils -->
+    <path android:fillColor="#FF3E2723" android:pathData="M47,63a2.6,2 0,1 0,5.2 0a2.6,2 0,1 0,-5.2 0z" />
+    <path android:fillColor="#FF3E2723" android:pathData="M55.8,63a2.6,2 0,1 0,5.2 0a2.6,2 0,1 0,-5.2 0z" />
+    <!-- mouth -->
+    <path android:strokeColor="#FF3E2723" android:strokeWidth="2" android:strokeLineCap="round"
+        android:pathData="M45,71 Q54,77 63,71" />
+</vector>

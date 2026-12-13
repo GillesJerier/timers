@@ -1,8 +1,10 @@
-import {Component, Inject, OnDestroy, OnInit} from '@angular/core';
+import {ChangeDetectionStrategy, Component, Inject, OnDestroy, OnInit} from '@angular/core';
 import {MAT_DIALOG_DATA, MatDialogRef} from "@angular/material/dialog";
 import {fromEvent, Subscription} from "rxjs";
 
 @Component({
+    standalone: false,
+    changeDetection: ChangeDetectionStrategy.Eager,
     selector: 'app-input-dialog',
     templateUrl: './input-dialog.component.html',
     styleUrls: ['./input-dialog.component.scss']
@@ -15,7 +17,7 @@ export class InputDialogComponent implements OnInit, OnDestroy {
     }
 
     ngOnInit() {
-        this.subscription = fromEvent(document, 'keypress')
+        this.subscription = fromEvent<KeyboardEvent>(document, 'keypress')
             .subscribe((e: KeyboardEvent) => {
                 e.preventDefault();
                 if (e.code === 'Enter') {
