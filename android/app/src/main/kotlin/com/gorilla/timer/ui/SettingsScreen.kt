@@ -61,9 +61,9 @@ fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings", fontWeight = FontWeight.Black) },
+                title = { Text("Settings") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    RoundIconButton(Glyphs.ChevronLeft, "Back", onBack, outlined = false)
                 },
             )
         },
@@ -76,12 +76,12 @@ fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
             SwitchRow("Voice", s.voice, { v -> storage.updateSettings { it.copy(voice = v) } },
                 description = "Says \"Go\", \"Rest\", \"Round 3\", \"Halfway\"…")
             if (s.voice) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                    FilterChip(selected = s.voiceLanguage == "en", onClick = { storage.updateSettings { it.copy(voiceLanguage = "en") } },
-                        label = { Text("English") })
-                    FilterChip(selected = s.voiceLanguage == "fr", onClick = { storage.updateSettings { it.copy(voiceLanguage = "fr") } },
-                        label = { Text("Français") })
-                }
+                SegmentedControl(
+                    options = listOf("English", "Français"),
+                    selected = if (s.voiceLanguage == "fr") 1 else 0,
+                    onSelect = { i -> storage.updateSettings { it.copy(voiceLanguage = if (i == 1) "fr" else "en") } },
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
                 SwitchRow("Voice countdown", s.voiceCountdown, { v -> storage.updateSettings { it.copy(voiceCountdown = v) } },
                     description = "Say \"3, 2, 1\" instead of beeping")
             }

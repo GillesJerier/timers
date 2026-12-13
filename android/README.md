@@ -9,6 +9,11 @@ A native Android workout timer (Kotlin + Jetpack Compose), for personal use, ins
 - Keeps running with the screen off: a foreground service with a notification (pause / stop) and a wake lock.
 - Presets, workout history and settings, stored on the phone.
 
+## Design
+Black screen, one light: the countdown sits inside a progress ring whose colour gives the phase
+(amber get ready, ember-to-orange work, blue rest, grey paused). Text is set in Manrope
+(SIL Open Font License, `licenses/Manrope-OFL.txt`), static weights 400–800 in `app/src/main/res/font/`.
+
 ## Layout
 - `core/`: the timer engine, pure Kotlin with unit tests (`./gradlew -PcoreOnly=true :core:test` runs without the Android SDK).
 - `app/`: the Android app (screens, service, sounds, storage).

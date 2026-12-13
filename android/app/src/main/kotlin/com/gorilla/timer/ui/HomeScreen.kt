@@ -1,5 +1,17 @@
 package com.gorilla.timer.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -64,7 +76,7 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Gorilla Timer", fontWeight = FontWeight.Black) },
+                title = { Text("Gorilla Timer", fontWeight = FontWeight.ExtraBold) },
                 actions = {
                     IconButton(onClick = onPresets) { Icon(Icons.Filled.Bookmarks, contentDescription = "Presets") }
                     IconButton(onClick = onHistory) { Icon(Icons.Filled.History, contentDescription = "History") }
@@ -82,24 +94,17 @@ fun HomeScreen(
         ) {
             if (timerRunning) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Button(onClick = onResume, modifier = Modifier.fillMaxWidth().height(56.dp)) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.size(8.dp))
-                        Text("Workout in progress, back to the timer")
-                    }
+                    PillButton(
+                        text = "Workout in progress, back to the timer",
+                        icon = Glyphs.Play,
+                        style = PillStyle.Inverse,
+                        onClick = onResume,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
             items(modes) { mode ->
-                Card(
-                    onClick = { onMode(mode.type) },
-                    colors = CardDefaults.cardColors(containerColor = mode.color),
-                    modifier = Modifier.fillMaxWidth().height(140.dp),
-                ) {
-                    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                        Text(mode.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, color = Color.White)
-                        Text(mode.subtitle, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.85f))
-                    }
-                }
+                ModeTile(mode, onClick = { onMode(mode.type) })
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 val presets = storage.presets.collectAsStateWithLifecycle().value
@@ -115,6 +120,41 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** A dark tile with the mode's colour as a glow and a dot, as in the design system's ModeCard. */
+@Composable
+private fun ModeTile(mode: ModeInfo, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(28.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(140.dp)
+            .clip(shape)
+            .background(Surface1)
+            .border(1.dp, LineFaint, shape)
+            .drawBehind {
+                val glow = 90.dp.toPx()
+                val c = Offset(size.width + 20.dp.toPx() - glow, -10.dp.toPx())
+                drawCircle(
+                    Brush.radialGradient(listOf(mode.color.copy(alpha = 0.55f), Color.Transparent), center = c, radius = glow),
+                    radius = glow,
+                    center = c,
+                )
+            }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(16.dp),
+    ) {
+        Box(Modifier.size(10.dp).clip(CircleShape).background(mode.color))
+        Column(Modifier.align(Alignment.BottomStart)) {
+            Text(
+                mode.title,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, lineHeight = 26.sp),
+                color = Ink,
+            )
+            Text(mode.subtitle, style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }

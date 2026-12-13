@@ -80,9 +80,9 @@ fun SetupScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(modeTitle(workout.type), fontWeight = FontWeight.Black) },
+                title = { Text(modeTitle(workout.type)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    RoundIconButton(Glyphs.ChevronLeft, "Back", onBack, outlined = false)
                 },
             )
         },
@@ -100,15 +100,14 @@ fun SetupScreen(
                     Spacer(Modifier.size(8.dp))
                     Text(if (savedId == null) "Save preset" else "Update preset")
                 }
-                Button(
+                PillButton(
+                    text = "Start",
+                    icon = Glyphs.Play,
+                    style = PillStyle.Brand,
                     onClick = { onStart(workout) },
                     enabled = workout.blocks.isNotEmpty(),
-                    modifier = Modifier.weight(1f).height(56.dp),
-                ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text("START")
-                }
+                    modifier = Modifier.weight(1f),
+                )
             }
         },
     ) { padding ->
@@ -245,14 +244,12 @@ private fun IntervalsEditor(block: Block.Intervals, onChange: (Block) -> Unit) {
                         enabled = block.items.size > 1,
                     ) { Icon(Icons.Filled.Delete, contentDescription = "Delete interval") }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    FilterChip(selected = !item.rest, onClick = {
-                        onChange(block.copy(items = block.items.replace(i, item.copy(rest = false))))
-                    }, label = { Text("Work") })
-                    FilterChip(selected = item.rest, onClick = {
-                        onChange(block.copy(items = block.items.replace(i, item.copy(rest = true))))
-                    }, label = { Text("Rest") })
-                }
+                SegmentedControl(
+                    options = listOf("Work", "Rest"),
+                    selected = if (item.rest) 1 else 0,
+                    onSelect = { sel -> onChange(block.copy(items = block.items.replace(i, item.copy(rest = sel == 1)))) },
+                    modifier = Modifier.padding(top = 6.dp),
+                )
                 DurationRow("Duration", item.seconds, { s ->
                     onChange(block.copy(items = block.items.replace(i, item.copy(seconds = s))))
                 }, min = 1)
