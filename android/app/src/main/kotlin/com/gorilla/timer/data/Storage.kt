@@ -58,10 +58,24 @@ data class HistoryEntry(
     val completed: Boolean,
 )
 
+/** Everything the app stores, in one file the user can keep and restore. */
+@Serializable
+data class Backup(
+    val app: String = BACKUP_APP_ID,
+    val format: Int = 1,
+    val exportedAtEpochMs: Long,
+    val settings: Settings,
+    val presets: List<Preset>,
+    val history: List<HistoryEntry>,
+)
+
+const val BACKUP_APP_ID = "gorilla-timer"
+
 /** Settings, presets and history, kept as JSON in SharedPreferences and exposed as flows. */
 class Storage(context: Context) {
     private val prefs = context.getSharedPreferences("gorilla_timer", Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private val prettyJson = Json(json) { prettyPrint = true }
 
     private val _settings = MutableStateFlow(read("settings", Settings.serializer()) ?: Settings())
     val settings: StateFlow<Settings> = _settings.asStateFlow()
@@ -102,6 +116,35 @@ class Storage(context: Context) {
     private fun setHistory(list: List<HistoryEntry>) {
         _history.value = list
         write("history", ListSerializer(HistoryEntry.serializer()), list)
+    }
+
+    /** The whole state as a readable JSON backup. */
+    fun exportBackup(): String = prettyJson.encodeToString(
+        Backup.serializer(),
+        Backup(
+            exportedAtEpochMs = System.currentTimeMillis(),
+            settings = _settings.value,
+            presets = _presets.value,
+            history = _history.value,
+        ),
+    )
+
+    /** Reads a backup without applying it; fails with a readable message if it isn't one. */
+    fun parseBackup(text: String): Result<Backup> = runCatching {
+        json.decodeFromString(Backup.serializer(), text)
+    }.recoverCatching { throw IllegalArgumentException("This file isn't a Gorilla Timer backup.") }
+        .mapCatching { b ->
+            require(b.app == BACKUP_APP_ID) { "This file isn't a Gorilla Timer backup." }
+            require(b.format <= 1) { "This backup comes from a newer version of the app. Update the app first." }
+            b
+        }
+
+    /** Replaces settings, presets and history with the backup's. */
+    fun restore(backup: Backup) {
+        _settings.value = backup.settings
+        write("settings", Settings.serializer(), backup.settings)
+        setPresets(backup.presets)
+        setHistory(backup.history)
     }
 
     private fun <T> read(key: String, serializer: KSerializer<T>): T? =
