@@ -46,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gorilla.timer.core.WorkoutType
@@ -147,14 +148,25 @@ private fun ModeTile(mode: ModeInfo, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick)
             .padding(16.dp),
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(mode.color))
-        Column(Modifier.align(Alignment.BottomStart)) {
+        // Title at a fixed distance from the top, so every tile's title lines up whatever the
+        // subtitle's length (anchoring at the bottom made 3-line subtitles push the title up).
+        Column {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(mode.color))
+            Spacer(Modifier.height(14.dp))
             Text(
                 mode.title,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, lineHeight = 26.sp),
                 color = Ink,
+                maxLines = 1,
             )
-            Text(mode.subtitle, style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(top = 2.dp))
+            Text(
+                mode.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = InkMuted,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }

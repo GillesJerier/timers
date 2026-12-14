@@ -47,6 +47,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gorilla.timer.data.Storage
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import com.gorilla.timer.data.Backup
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.gorilla.timer.timer.CuePlayer
 import kotlin.math.roundToInt
 
@@ -154,6 +166,9 @@ fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
                 modifier = Modifier.padding(vertical = 8.dp),
             ) { Text(if (ignoring) "Battery optimisation already off" else "Turn off battery optimisation") }
 
+            Section("Backup")
+            BackupSection(storage)
+
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
             val version = remember {
                 runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
@@ -245,6 +260,83 @@ private fun VoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         RadioButton(selected = selected, onClick = onClick)
         Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/**
+ * Export writes settings, presets and history to a JSON file the user picks (Downloads, Drive…);
+ * import reads one back and, after confirmation, replaces everything.
+ */
+@Composable
+private fun BackupSection(storage: Storage) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pending by remember { mutableStateOf<Backup?>(null) }
+    val presets by storage.presets.collectAsStateWithLifecycle()
+    val history by storage.history.collectAsStateWithLifecycle()
+
+    fun toast(message: String) = Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val text = storage.exportBackup()
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+                }.isSuccess
+            }
+            toast(if (ok) "Backup saved" else "Couldn't write the backup file")
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val text = withContext(Dispatchers.IO) {
+                runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull()
+            }
+            if (text == null) {
+                toast("Couldn't read that file")
+                return@launch
+            }
+            storage.parseBackup(text)
+                .onSuccess { pending = it }
+                .onFailure { toast(it.message ?: "This file isn't a Gorilla Timer backup.") }
+        }
+    }
+
+    Text(
+        "Saves your settings, ${presets.size} preset${if (presets.size == 1) "" else "s"} and " +
+            "${history.size} workout${if (history.size == 1) "" else "s"} to a file. Keep it somewhere safe (Drive, your computer): " +
+            "uninstalling the app deletes its data.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
+        OutlinedButton(onClick = {
+            val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            exportLauncher.launch("gorilla-timer-backup-$date.json")
+        }) { Text("Export backup") }
+        OutlinedButton(onClick = {
+            // Some file pickers don't tag .json files as JSON, so accept any file and check its content.
+            importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+        }) { Text("Import backup") }
+    }
+
+    pending?.let { backup ->
+        val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(backup.exportedAtEpochMs))
+        ConfirmDialog(
+            title = "Restore this backup?",
+            text = "Backup from $date: ${backup.presets.size} presets and ${backup.history.size} workouts.\n\n" +
+                "It replaces your current settings, ${presets.size} presets and ${history.size} workouts.",
+            confirm = "Restore",
+            onConfirm = {
+                storage.restore(backup)
+                pending = null
+                toast("Backup restored")
+            },
+            onDismiss = { pending = null },
+        )
     }
 }
 
