@@ -98,7 +98,8 @@ object TimerController {
         val e = engine ?: return
         val snap = e.snapshot(now())
         if (snap.finished || !snap.segment.tracksRounds) return
-        splits.getOrPut(snap.segment.blockIndex) { mutableListOf() } += snap.elapsedInSegmentMs
+        // Split times run from the start of the block, so they stay right across a Tabata's intervals.
+        splits.getOrPut(snap.segment.blockIndex) { mutableListOf() } += e.elapsedInBlockMs(snap)
         publish(snap)
     }
 

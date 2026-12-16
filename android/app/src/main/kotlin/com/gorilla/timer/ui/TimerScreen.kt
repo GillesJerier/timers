@@ -49,6 +49,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -205,24 +212,39 @@ private fun RingArea(state: TimerState, modifier: Modifier) {
     val label by animateColorAsState(colors.label, anim, label = "label")
 
     val phase = when {
-        snap.paused -> "PAUSED"
+        snap.paused -> "PAUSED · TAP TO RESUME"
         seg.kind == SegmentKind.PREPARE -> "GET READY"
         else -> seg.label.uppercase()
     }
-    val icon = when (seg.kind) {
-        SegmentKind.PREPARE -> Glyphs.Stopwatch
+    val icon = when {
+        snap.paused -> Glyphs.Play
+        else -> when (seg.kind) {
+            SegmentKind.PREPARE -> Glyphs.Stopwatch
         SegmentKind.WORK -> Glyphs.Kettlebell
-        SegmentKind.REST -> Glyphs.Wind
+            SegmentKind.REST -> Glyphs.Wind
+        }
     }
     val clock = formatClock(snap.displayMs, roundUp = !seg.countsUp && snap.remainingInSegmentMs != null)
     val roundText = if (seg.totalRounds > 1) "ROUND ${seg.round} / ${seg.totalRounds}" else null
+    val counted = if (seg.tracksRounds && seg.kind == SegmentKind.WORK) state.roundsInCurrentBlock else null
+    val countedText = counted?.let { "$it ROUND${if (it == 1) "" else "S"}" }
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val diameter: Dp = min(maxWidth.value, maxHeight.value).dp
+        val haptics = LocalHapticFeedback.current
         Box(
             Modifier
                 .size(diameter)
-                .semantics { contentDescription = listOfNotNull(phase, clock, roundText).joinToString(", ") },
+                .clip(CircleShape)
+                // The whole ring is the pause button: one tap pauses, the next resumes.
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = if (snap.paused) "Resume" else "Pause",
+                ) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    TimerController.togglePause()
+                }
+                .semantics { contentDescription = listOfNotNull(phase, clock, roundText, countedText).joinToString(", ") },
             contentAlignment = Alignment.Center,
         ) {
             ProgressRing(snap.segmentProgress, tail, middle, head, Modifier.fillMaxSize())
@@ -236,6 +258,7 @@ private fun RingArea(state: TimerState, modifier: Modifier) {
                 totalRounds = seg.totalRounds,
                 round = seg.round,
                 currentLit = seg.kind == SegmentKind.WORK,
+                countedText = countedText,
             )
         }
     }
@@ -252,6 +275,7 @@ private fun RingContent(
     totalRounds: Int,
     round: Int,
     currentLit: Boolean,
+    countedText: String?,
 ) {
     val density = LocalDensity.current
     // Inside the ring (24dp of ring and hairline on each side), the digits take ~86% of the width.
@@ -278,6 +302,11 @@ private fun RingContent(
             Spacer(Modifier.height(10.dp))
         }
         Text(phase, style = PhaseLabelStyle, color = labelColor, maxLines = 1)
+        if (countedText != null) {
+            // Rounds counted with the "+" button (AMRAP, For Time).
+            Spacer(Modifier.height(8.dp))
+            Text(countedText, style = PhaseLabelStyle.copy(fontSize = 18.sp), color = Ink, maxLines = 1)
+        }
     }
 }
 
@@ -332,47 +361,58 @@ private fun Controls(state: TimerState) {
     val snap = state.snapshot
     val seg = snap.segment
     val tracking = seg.tracksRounds && seg.kind == SegmentKind.WORK
-    Column(Modifier.fillMaxWidth()) {
+    val haptics = LocalHapticFeedback.current
+    Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+        // Round counter on the left ("+" then undo), Skip / Finish on the right.
         if (tracking) {
-            PillButton(
-                onClick = { TimerController.addRound() },
-                enabled = !snap.paused,
-                style = PillStyle.Inverse,
-                height = 64.dp,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 28.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("+1 ROUND", style = ButtonLabelStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.ExtraBold), modifier = Modifier.weight(1f))
-                Text("${state.roundsInCurrentBlock}", style = ClockStyle.copy(fontSize = 28.sp, fontWeight = FontWeight.ExtraBold))
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            if (tracking) {
-                RoundIconButton(
-                    Glyphs.Minus,
-                    "Undo round",
-                    onClick = { TimerController.removeRound() },
-                    enabled = state.roundsInCurrentBlock > 0,
-                )
-            } else {
-                Spacer(Modifier.size(48.dp))
+            RoundCounterButton(enabled = !snap.paused) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                TimerController.addRound()
             }
             Spacer(Modifier.width(12.dp))
-            PillButton(
-                text = if (snap.paused) "Resume" else "Pause",
-                icon = if (snap.paused) Glyphs.Play else Glyphs.Pause,
-                onClick = { TimerController.togglePause() },
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.width(12.dp))
-            val isFinish = seg.countsUp && seg.kind == SegmentKind.WORK
             RoundIconButton(
-                if (isFinish) Glyphs.Flag else Glyphs.Skip,
-                if (isFinish) "Finish" else "Skip",
-                onClick = { TimerController.endSegment() },
+                Glyphs.Minus,
+                "Undo round",
+                onClick = { TimerController.removeRound() },
+                enabled = state.roundsInCurrentBlock > 0,
+                modifier = Modifier.padding(top = 12.dp),
             )
         }
+        // Pause / resume is a tap on the ring itself; say so while the get-ready countdown runs.
+        Text(
+            if (seg.kind == SegmentKind.PREPARE && !snap.paused) "Tap the timer to pause" else "",
+            style = MaterialTheme.typography.bodySmall,
+            color = InkMuted,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 24.dp),
+        )
+        val isFinish = seg.countsUp && seg.kind == SegmentKind.WORK
+        RoundIconButton(
+            if (isFinish) Glyphs.Flag else Glyphs.Skip,
+            if (isFinish) "Finish" else "Skip",
+            onClick = { TimerController.endSegment() },
+            modifier = Modifier.padding(top = 12.dp),
+        )
+    }
+}
+
+/** The round counter: a big "+" in a ring, labelled underneath. The count shows inside the timer. */
+@Composable
+private fun RoundCounterButton(enabled: Boolean, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier
+                .size(72.dp)
+                .clip(CircleShape)
+                .border(1.dp, LineStrong, CircleShape)
+                .clickable(enabled = enabled, role = Role.Button, onClickLabel = "Add a round", onClick = onClick)
+                .alpha(if (enabled) 1f else 0.4f),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Glyphs.Plus, contentDescription = "Round counter", tint = GorillaOrange, modifier = Modifier.size(34.dp))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("Round counter", style = MaterialTheme.typography.bodySmall, color = Ink)
     }
 }
 

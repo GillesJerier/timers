@@ -53,7 +53,7 @@ object Timeline {
         }
         is Block.Tabata -> (1..block.rounds).flatMap { r ->
             buildList {
-                add(Segment(SegmentKind.WORK, block.workSeconds * 1000L, "Work", index, blockCount, r, block.rounds))
+                add(Segment(SegmentKind.WORK, block.workSeconds * 1000L, "Work", index, blockCount, r, block.rounds, tracksRounds = true))
                 // No rest after the very last work interval of the block.
                 if (r < block.rounds) {
                     add(Segment(SegmentKind.REST, block.restSeconds * 1000L, "Rest", index, blockCount, r, block.rounds))
