@@ -29,7 +29,9 @@ fun GorillaTimerApp(storage: Storage) {
         fun go(screen: Screen) { stack.add(screen) }
         fun back() { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
         fun startWorkout(workout: Workout) {
-            TimerController.start(workout)
+            // The get-ready countdown always comes from the settings, even for presets saved
+            // with another value before it moved there.
+            TimerController.start(workout.copy(prepSeconds = storage.settings.value.prepSeconds))
             stack.removeAll { it == Screen.Timer }
             stack.add(Screen.Timer)
         }
