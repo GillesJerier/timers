@@ -111,6 +111,17 @@ class TimerEngineTest {
     }
 
     @Test
+    fun blockTimeRunsAcrossTabataIntervals() {
+        val e = tabata() // 5 s prep, then work 20 / rest 10 / work 20
+        e.start(0)
+        val s = e.snapshot(5_000 + 20_000 + 10_000 + 3_000) // 3 s into the second work interval
+        assertEquals(3, s.segmentIndex)
+        assertTrue(s.segment.tracksRounds)
+        assertEquals(33_000, e.elapsedInBlockMs(s))
+        assertEquals(5_000, e.segmentStartMs(1))
+    }
+
+    @Test
     fun finishNowKeepsTimeDone() {
         val e = tabata()
         e.start(0)

@@ -86,6 +86,15 @@ class TimerEngine(val segments: List<Segment>) {
         frozenElapsed = snap.totalElapsedMs
     }
 
+    /** When a segment starts, in ms of workout time (open segments before it count once ended). */
+    fun segmentStartMs(index: Int): Long = (0 until index.coerceIn(0, segments.size)).sumOf { durations[it] ?: 0L }
+
+    /** Time spent in the block of the current segment, from the start of its first segment. */
+    fun elapsedInBlockMs(snapshot: TimerSnapshot): Long {
+        val first = segments.indexOfFirst { it.blockIndex == snapshot.segment.blockIndex }
+        return snapshot.totalElapsedMs - segmentStartMs(first)
+    }
+
     fun snapshot(now: Long): TimerSnapshot {
         val elapsed = elapsed(now)
         val total = if (durations.any { it == null }) null else durations.sumOf { it!! }
