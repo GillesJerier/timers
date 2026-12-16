@@ -49,6 +49,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -205,23 +211,36 @@ private fun RingArea(state: TimerState, modifier: Modifier) {
     val label by animateColorAsState(colors.label, anim, label = "label")
 
     val phase = when {
-        snap.paused -> "PAUSED"
+        snap.paused -> "PAUSED · TAP TO RESUME"
         seg.kind == SegmentKind.PREPARE -> "GET READY"
         else -> seg.label.uppercase()
     }
-    val icon = when (seg.kind) {
-        SegmentKind.PREPARE -> Glyphs.Stopwatch
+    val icon = when {
+        snap.paused -> Glyphs.Play
+        else -> when (seg.kind) {
+            SegmentKind.PREPARE -> Glyphs.Stopwatch
         SegmentKind.WORK -> Glyphs.Kettlebell
-        SegmentKind.REST -> Glyphs.Wind
+            SegmentKind.REST -> Glyphs.Wind
+        }
     }
     val clock = formatClock(snap.displayMs, roundUp = !seg.countsUp && snap.remainingInSegmentMs != null)
     val roundText = if (seg.totalRounds > 1) "ROUND ${seg.round} / ${seg.totalRounds}" else null
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val diameter: Dp = min(maxWidth.value, maxHeight.value).dp
+        val haptics = LocalHapticFeedback.current
         Box(
             Modifier
                 .size(diameter)
+                .clip(CircleShape)
+                // The whole ring is the pause button: one tap pauses, the next resumes.
+                .clickable(
+                    role = Role.Button,
+                    onClickLabel = if (snap.paused) "Resume" else "Pause",
+                ) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    TimerController.togglePause()
+                }
                 .semantics { contentDescription = listOfNotNull(phase, clock, roundText).joinToString(", ") },
             contentAlignment = Alignment.Center,
         ) {
@@ -355,17 +374,15 @@ private fun Controls(state: TimerState) {
                     onClick = { TimerController.removeRound() },
                     enabled = state.roundsInCurrentBlock > 0,
                 )
-            } else {
-                Spacer(Modifier.size(48.dp))
             }
-            Spacer(Modifier.width(12.dp))
-            PillButton(
-                text = if (snap.paused) "Resume" else "Pause",
-                icon = if (snap.paused) Glyphs.Play else Glyphs.Pause,
-                onClick = { TimerController.togglePause() },
-                modifier = Modifier.weight(1f),
+            // Pause / resume is a tap on the ring itself; say so while the get-ready countdown runs.
+            Text(
+                if (seg.kind == SegmentKind.PREPARE && !snap.paused) "Tap the timer to pause" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = InkMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
             )
-            Spacer(Modifier.width(12.dp))
             val isFinish = seg.countsUp && seg.kind == SegmentKind.WORK
             RoundIconButton(
                 if (isFinish) Glyphs.Flag else Glyphs.Skip,
