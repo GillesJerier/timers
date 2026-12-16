@@ -129,14 +129,9 @@ fun SetupScreen(
             }
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            DurationRow(
-                label = "Get-ready countdown",
-                seconds = workout.prepSeconds,
-                onChange = { workout = workout.copy(prepSeconds = it) },
-                max = 60,
-                zeroLabel = "Off",
-            )
-            val total = workout.plannedDurationMs()
+            // The get-ready countdown is a setting (Settings > Timer), not part of the workout:
+            // the total shown here is the workout itself.
+            val total = workout.copy(prepSeconds = 0).plannedDurationMs()
             Text(
                 if (total != null) "Total: ${formatClock(total)}" else "Total: open (ends when you tap Finish)",
                 style = MaterialTheme.typography.titleMedium,

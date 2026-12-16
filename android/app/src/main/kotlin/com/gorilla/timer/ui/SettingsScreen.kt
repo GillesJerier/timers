@@ -144,7 +144,7 @@ fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
                 description = "Announce each minute while For Time counts up")
 
             Section("Timer")
-            DurationRow("Default get-ready countdown", s.prepSeconds, { v -> storage.updateSettings { it.copy(prepSeconds = v) } },
+            DurationRow("Get-ready countdown", s.prepSeconds, { v -> storage.updateSettings { it.copy(prepSeconds = v) } },
                 max = 60, zeroLabel = "Off")
             SwitchRow("Keep screen on", s.keepScreenOn, { v -> storage.updateSettings { it.copy(keepScreenOn = v) } },
                 description = "While the timer screen is open")
