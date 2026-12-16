@@ -363,13 +363,21 @@ private fun Controls(state: TimerState) {
     val tracking = seg.tracksRounds && seg.kind == SegmentKind.WORK
     val haptics = LocalHapticFeedback.current
     Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
-        val isFinish = seg.countsUp && seg.kind == SegmentKind.WORK
-        RoundIconButton(
-            if (isFinish) Glyphs.Flag else Glyphs.Skip,
-            if (isFinish) "Finish" else "Skip",
-            onClick = { TimerController.endSegment() },
-            modifier = Modifier.padding(top = 12.dp),
-        )
+        // Round counter on the left ("+" then undo), Skip / Finish on the right.
+        if (tracking) {
+            RoundCounterButton(enabled = !snap.paused) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                TimerController.addRound()
+            }
+            Spacer(Modifier.width(12.dp))
+            RoundIconButton(
+                Glyphs.Minus,
+                "Undo round",
+                onClick = { TimerController.removeRound() },
+                enabled = state.roundsInCurrentBlock > 0,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+        }
         // Pause / resume is a tap on the ring itself; say so while the get-ready countdown runs.
         Text(
             if (seg.kind == SegmentKind.PREPARE && !snap.paused) "Tap the timer to pause" else "",
@@ -378,20 +386,13 @@ private fun Controls(state: TimerState) {
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 24.dp),
         )
-        if (tracking) {
-            RoundIconButton(
-                Glyphs.Minus,
-                "Undo round",
-                onClick = { TimerController.removeRound() },
-                enabled = state.roundsInCurrentBlock > 0,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-            Spacer(Modifier.width(12.dp))
-            RoundCounterButton(enabled = !snap.paused) {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                TimerController.addRound()
-            }
-        }
+        val isFinish = seg.countsUp && seg.kind == SegmentKind.WORK
+        RoundIconButton(
+            if (isFinish) Glyphs.Flag else Glyphs.Skip,
+            if (isFinish) "Finish" else "Skip",
+            onClick = { TimerController.endSegment() },
+            modifier = Modifier.padding(top = 12.dp),
+        )
     }
 }
 
