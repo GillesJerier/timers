@@ -324,8 +324,8 @@ fun NumberRow(
 }
 
 /**
- * The editor for one value: title, big number between outlined − / + squares, unit, then
- * CANCEL / OK. Tapping the number lets you type it.
+ * The editor for one value: title, big number between outlined − / + squares, unit, an
+ * iPod-style click wheel, then CANCEL / OK. Tapping the number lets you type it.
  */
 @Composable
 private fun StepperDialog(
@@ -372,7 +372,13 @@ private fun StepperDialog(
             if (unit.isNotEmpty()) {
                 Text(unit, style = MaterialTheme.typography.bodyLarge, color = InkMuted)
             }
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(20.dp))
+            ClickWheel(
+                onLess = { val v = less(value); (v != value).also { value = v } },
+                onMore = { val v = more(value); (v != value).also { value = v } },
+                onCenter = { onConfirm(value) },
+            )
+            Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 PillButton("Cancel", onClick = onDismiss, modifier = Modifier.weight(1f))
                 PillButton("OK", onClick = { onConfirm(value) }, style = PillStyle.Brand, modifier = Modifier.weight(1f))
