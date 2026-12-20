@@ -16,6 +16,8 @@ import java.util.UUID
 @Serializable
 data class Settings(
     val sound: Boolean = true,
+    /** Which set of beeps to play: see SoundPack ("classic", "gym", "bell", "soft", "whistle"). */
+    val soundPack: String = "classic",
     val voice: Boolean = true,
     /** "en" or "fr". */
     val voiceLanguage: String = if (Locale.getDefault().language == "fr") "fr" else "en",
@@ -25,7 +27,7 @@ data class Settings(
     val voicePitch: Float = 1.0f,
     /** 1.0 = normal speed. */
     val voiceRate: Float = 1.0f,
-    /** Speak "3, 2, 1" instead of beeping. */
+    /** No longer used: the countdown is always beeps. Kept so older backups still load. */
     val voiceCountdown: Boolean = false,
     val vibrate: Boolean = true,
     val keepScreenOn: Boolean = true,

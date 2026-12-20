@@ -47,6 +47,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gorilla.timer.data.Storage
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,6 +62,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.gorilla.timer.timer.CuePlayer
+import com.gorilla.timer.timer.SoundPack
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,8 +88,19 @@ fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
         ) {
             Section("Sound")
             SwitchRow("Beeps", s.sound, { v -> storage.updateSettings { it.copy(sound = v) } })
+            if (s.sound) {
+                var choosingSounds by remember { mutableStateOf(false) }
+                Row(
+                    Modifier.fillMaxWidth().clickable { choosingSounds = true }.padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Sound type", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(SoundPack.byId(s.soundPack).label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                }
+                if (choosingSounds) SoundPackDialog(storage, player, onDismiss = { choosingSounds = false })
+            }
             SwitchRow("Voice", s.voice, { v -> storage.updateSettings { it.copy(voice = v) } },
-                description = "Says \"Go\", \"Rest\", \"Round 3\", \"Halfway\"…")
+                description = "Says \"Get ready\", \"Round 2, go!\", \"Rest, 1 minute\", \"Halfway there!\", \"Last round!\"…")
             if (s.voice) {
                 SegmentedControl(
                     options = listOf("English", "Français"),
@@ -94,8 +108,6 @@ fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
                     onSelect = { i -> storage.updateSettings { it.copy(voiceLanguage = if (i == 1) "fr" else "en") } },
                     modifier = Modifier.padding(vertical = 6.dp),
                 )
-                SwitchRow("Voice countdown", s.voiceCountdown, { v -> storage.updateSettings { it.copy(voiceCountdown = v) } },
-                    description = "Say \"3, 2, 1\" instead of beeping")
             }
             if (s.voice) {
                 var picking by remember { mutableStateOf(false) }
@@ -137,7 +149,7 @@ fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
             NumberRow("Countdown beeps", s.countdownSeconds, { v -> storage.updateSettings { it.copy(countdownSeconds = v) } },
                 min = 0, max = 10, suffix = " s")
             SwitchRow("Halfway", s.halfway, { v -> storage.updateSettings { it.copy(halfway = v) } },
-                description = "For work phases of 2 minutes or more")
+                description = "\"Halfway there!\" for every work phase of 1 minute or more")
             SwitchRow("One minute left", s.oneMinuteLeft, { v -> storage.updateSettings { it.copy(oneMinuteLeft = v) } },
                 description = "For work phases of 3 minutes or more")
             SwitchRow("Minute marks", s.minuteMarks, { v -> storage.updateSettings { it.copy(minuteMarks = v) } },
@@ -246,6 +258,43 @@ private fun VoicePickerDialog(storage: Storage, player: CuePlayer, onDismiss: ()
                         context.startActivity(Intent("com.android.settings.TTS_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
                 }) { Text("Android text-to-speech settings") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+    )
+}
+
+/** Lists the sound packs; tapping one selects it and plays "3, 2, 1, go" with it. */
+@Composable
+private fun SoundPackDialog(storage: Storage, player: CuePlayer, onDismiss: () -> Unit) {
+    val s by storage.settings.collectAsStateWithLifecycle()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Sound type") },
+        text = {
+            Column {
+                Text(
+                    "Tap a set to hear its countdown and start sound.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                SoundPack.entries.forEach { pack ->
+                    val pick = {
+                        storage.updateSettings { it.copy(soundPack = pack.id) }
+                        player.previewPack(pack)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClick = pick).padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = SoundPack.byId(s.soundPack) == pack, onClick = pick)
+                        Column {
+                            Text(pack.label, style = MaterialTheme.typography.bodyLarge)
+                            Text(pack.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },

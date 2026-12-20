@@ -43,7 +43,8 @@ class CueDetector(private val segments: List<Segment>, private val options: CueO
             fun crossed(threshold: Long) = prevRemaining > threshold && curRemaining <= threshold
 
             if (seg.kind == SegmentKind.WORK) {
-                if (options.halfway && duration >= 120_000 && crossed(duration / 2)) out += Cue.Halfway
+                // Halfway for every work phase of 1 minute or more, each EMOM minute included.
+                if (options.halfway && duration >= 60_000 && crossed(duration / 2)) out += Cue.Halfway
                 if (options.oneMinuteLeft && duration >= 180_000 && crossed(60_000)) out += Cue.OneMinuteLeft
             }
             for (n in options.countdownSeconds downTo 1) {
