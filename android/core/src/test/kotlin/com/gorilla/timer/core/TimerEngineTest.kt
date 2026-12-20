@@ -176,6 +176,16 @@ class CueDetectorTest {
     }
 
     @Test
+    fun halfwayFromOneMinuteButNotOnEveryEmomMinute() {
+        val amrap = run(Workout("a", WorkoutType.AMRAP, listOf(Block.Amrap(60)), prepSeconds = 0), 250)
+        assertEquals(1, amrap.count { it == Cue.Halfway })
+        val emom = run(Workout("e", WorkoutType.EMOM, listOf(Block.Emom(60, 5)), prepSeconds = 0), 250)
+        assertEquals(0, emom.count { it == Cue.Halfway })
+        val longEmom = run(Workout("e", WorkoutType.EMOM, listOf(Block.Emom(180, 2)), prepSeconds = 0), 250)
+        assertEquals(2, longEmom.count { it == Cue.Halfway })
+    }
+
+    @Test
     fun forTimeAnnouncesMinutes() {
         val cues = run(Workout("f", WorkoutType.FOR_TIME, listOf(Block.ForTime(5 * 60)), prepSeconds = 0), 500)
         assertEquals(listOf(1, 2, 3, 4), cues.filterIsInstance<Cue.MinutesElapsed>().map { it.minutes })

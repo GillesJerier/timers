@@ -100,7 +100,7 @@ fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
                 if (choosingSounds) SoundPackDialog(storage, player, onDismiss = { choosingSounds = false })
             }
             SwitchRow("Voice", s.voice, { v -> storage.updateSettings { it.copy(voice = v) } },
-                description = "Says \"Go\", \"Rest\", \"Round 3\", \"Halfway\"…")
+                description = "Says \"Get ready\", \"Round 2, go!\", \"Rest, 1 minute\", \"Halfway there!\", \"Last round!\"…")
             if (s.voice) {
                 SegmentedControl(
                     options = listOf("English", "Français"),
@@ -149,7 +149,7 @@ fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
             NumberRow("Countdown beeps", s.countdownSeconds, { v -> storage.updateSettings { it.copy(countdownSeconds = v) } },
                 min = 0, max = 10, suffix = " s")
             SwitchRow("Halfway", s.halfway, { v -> storage.updateSettings { it.copy(halfway = v) } },
-                description = "For work phases of 2 minutes or more")
+                description = "\"Halfway there!\" for work of 1 minute or more (2 minutes for repeated intervals)")
             SwitchRow("One minute left", s.oneMinuteLeft, { v -> storage.updateSettings { it.copy(oneMinuteLeft = v) } },
                 description = "For work phases of 3 minutes or more")
             SwitchRow("Minute marks", s.minuteMarks, { v -> storage.updateSettings { it.copy(minuteMarks = v) } },
