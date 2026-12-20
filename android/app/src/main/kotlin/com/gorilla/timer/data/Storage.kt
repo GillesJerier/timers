@@ -25,7 +25,7 @@ data class Settings(
     val voicePitch: Float = 1.0f,
     /** 1.0 = normal speed. */
     val voiceRate: Float = 1.0f,
-    /** Speak "3, 2, 1" instead of beeping. */
+    /** No longer used: the countdown is always beeps. Kept so older backups still load. */
     val voiceCountdown: Boolean = false,
     val vibrate: Boolean = true,
     val keepScreenOn: Boolean = true,

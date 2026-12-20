@@ -64,8 +64,8 @@ class CuePlayer(context: Context, private val storage: Storage) {
         val phrases = Phrases.forLanguage(s.voiceLanguage)
         when (cue) {
             is Cue.Countdown -> {
-                if (s.voice && s.voiceCountdown) speak(phrases.number(cue.secondsLeft), flush = true)
-                else beep(tick)
+                // The last seconds are always beeps, never spoken numbers.
+                beep(tick)
                 vibrate(60)
             }
             is Cue.SegmentStarted -> {

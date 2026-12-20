@@ -94,8 +94,6 @@ fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
                     onSelect = { i -> storage.updateSettings { it.copy(voiceLanguage = if (i == 1) "fr" else "en") } },
                     modifier = Modifier.padding(vertical = 6.dp),
                 )
-                SwitchRow("Voice countdown", s.voiceCountdown, { v -> storage.updateSettings { it.copy(voiceCountdown = v) } },
-                    description = "Say \"3, 2, 1\" instead of beeping")
             }
             if (s.voice) {
                 var picking by remember { mutableStateOf(false) }
