@@ -7,6 +7,8 @@ import android.media.AudioManager
 import android.media.SoundPool
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -29,10 +31,22 @@ class CuePlayer(context: Context, private val storage: Storage) {
         .build()
 
     private val soundPool = SoundPool.Builder().setMaxStreams(4).setAudioAttributes(attributes).build()
-    private val tick = soundPool.load(context, R.raw.beep4, 1)
-    private val go = soundPool.load(context, R.raw.beep2, 1)
-    private val rest = soundPool.load(context, R.raw.beep1, 1)
-    private val finish = soundPool.load(context, R.raw.beep3, 1)
+    /** Every pack's sounds, loaded once (they are small), so switching packs is instant. */
+    private val loaded: Map<SoundPack, LoadedPack> = SoundPack.entries.associateWith { p ->
+        LoadedPack(
+            tick = soundPool.load(context, p.tick, 1),
+            go = soundPool.load(context, p.go, 1),
+            rest = soundPool.load(context, p.rest, 1),
+            finish = soundPool.load(context, p.finish, 1),
+        )
+    }
+    private class LoadedPack(val tick: Int, val go: Int, val rest: Int, val finish: Int)
+
+    private val pack: LoadedPack get() = loaded.getValue(SoundPack.byId(storage.settings.value.soundPack))
+    private val tick get() = pack.tick
+    private val go get() = pack.go
+    private val rest get() = pack.rest
+    private val finish get() = pack.finish
 
     private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
         (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
@@ -110,6 +124,16 @@ class CuePlayer(context: Context, private val storage: Storage) {
         speak(Phrases.forLanguage(s.voiceLanguage).go)
     }
 
+    /** Plays a pack's countdown and start sounds ("3, 2, 1, go") so the user can compare packs. */
+    fun previewPack(pack: SoundPack) {
+        val p = loaded.getValue(pack)
+        previewHandler.removeCallbacksAndMessages(null)
+        listOf(p.tick, p.tick, p.tick, p.go).forEachIndexed { i, id ->
+            previewHandler.postDelayed({ soundPool.play(id, 1f, 1f, 1, 0, 1f) }, i * 600L)
+        }
+    }
+    private val previewHandler = Handler(Looper.getMainLooper())
+
     private fun beep(soundId: Int) {
         if (storage.settings.value.sound) soundPool.play(soundId, 1f, 1f, 1, 0, 1f)
     }
@@ -173,10 +197,28 @@ class CuePlayer(context: Context, private val storage: Storage) {
     }
 
     fun release() {
+        previewHandler.removeCallbacksAndMessages(null)
         tts.stop()
         tts.shutdown()
         soundPool.release()
         audioManager.abandonAudioFocusRequest(focusRequest)
+    }
+}
+
+/** The sets of beeps the user can choose from (Settings > Sound type). */
+enum class SoundPack(val id: String, val label: String, val description: String, val tick: Int, val go: Int, val rest: Int, val finish: Int) {
+    CLASSIC("classic", "Classic", "The original beeps", R.raw.beep4, R.raw.beep2, R.raw.beep1, R.raw.beep3),
+    GYM("gym", "Gym clock", "Sharp beeps, like an interval clock on the wall",
+        R.raw.pack_gym_tick, R.raw.pack_gym_go, R.raw.pack_gym_rest, R.raw.pack_gym_finish),
+    BELL("bell", "Boxing bell", "Wood clicks, then the bell",
+        R.raw.pack_bell_tick, R.raw.pack_bell_go, R.raw.pack_bell_rest, R.raw.pack_bell_finish),
+    SOFT("soft", "Soft chimes", "Gentle notes, rising to go and falling to rest",
+        R.raw.pack_soft_tick, R.raw.pack_soft_go, R.raw.pack_soft_rest, R.raw.pack_soft_finish),
+    WHISTLE("whistle", "Coach whistle", "Pips, then a whistle blast",
+        R.raw.pack_whistle_tick, R.raw.pack_whistle_go, R.raw.pack_whistle_rest, R.raw.pack_whistle_finish);
+
+    companion object {
+        fun byId(id: String) = entries.firstOrNull { it.id == id } ?: CLASSIC
     }
 }
 

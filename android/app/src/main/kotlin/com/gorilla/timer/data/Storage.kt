@@ -16,6 +16,8 @@ import java.util.UUID
 @Serializable
 data class Settings(
     val sound: Boolean = true,
+    /** Which set of beeps to play: see SoundPack ("classic", "gym", "bell", "soft", "whistle"). */
+    val soundPack: String = "classic",
     val voice: Boolean = true,
     /** "en" or "fr". */
     val voiceLanguage: String = if (Locale.getDefault().language == "fr") "fr" else "en",
