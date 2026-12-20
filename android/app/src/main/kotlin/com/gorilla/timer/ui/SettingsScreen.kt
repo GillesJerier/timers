@@ -149,7 +149,7 @@ fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
             NumberRow("Countdown beeps", s.countdownSeconds, { v -> storage.updateSettings { it.copy(countdownSeconds = v) } },
                 min = 0, max = 10, suffix = " s")
             SwitchRow("Halfway", s.halfway, { v -> storage.updateSettings { it.copy(halfway = v) } },
-                description = "\"Halfway there!\" for work of 1 minute or more (2 minutes for repeated intervals)")
+                description = "\"Halfway there!\" for every work phase of 1 minute or more")
             SwitchRow("One minute left", s.oneMinuteLeft, { v -> storage.updateSettings { it.copy(oneMinuteLeft = v) } },
                 description = "For work phases of 3 minutes or more")
             SwitchRow("Minute marks", s.minuteMarks, { v -> storage.updateSettings { it.copy(minuteMarks = v) } },
