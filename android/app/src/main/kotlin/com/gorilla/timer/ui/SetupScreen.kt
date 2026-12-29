@@ -65,14 +65,13 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SetupScreen(
-    initial: Workout,
+    workout: Workout,
     presetId: String?,
     storage: Storage,
+    onChange: (workout: Workout, presetId: String?) -> Unit,
     onBack: () -> Unit,
     onStart: (Workout) -> Unit,
 ) {
-    var workout by remember(initial) { mutableStateOf(initial) }
-    var savedId by remember(initial) { mutableStateOf(presetId) }
     var naming by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -98,7 +97,7 @@ fun SetupScreen(
                 ) {
                     Icon(Icons.Filled.Save, contentDescription = null)
                     Spacer(Modifier.size(8.dp))
-                    Text(if (savedId == null) "Save preset" else "Update preset")
+                    Text(if (presetId == null) "Save preset" else "Update preset")
                 }
                 PillButton(
                     text = "Start",
@@ -121,10 +120,10 @@ fun SetupScreen(
         ) {
 
             if (workout.type == WorkoutType.MIX) {
-                MixEditor(workout.blocks) { workout = workout.copy(blocks = it) }
+                MixEditor(workout.blocks) { onChange(workout.copy(blocks = it), presetId) }
             } else {
                 workout.blocks.firstOrNull()?.let { block ->
-                    BlockEditor(block) { workout = workout.copy(blocks = listOf(it)) }
+                    BlockEditor(block) { onChange(workout.copy(blocks = listOf(it)), presetId) }
                 }
             }
 
@@ -142,13 +141,15 @@ fun SetupScreen(
     if (naming) {
         PresetNameDialog(
             initialName = workout.name,
-            updating = savedId != null,
+            updating = presetId != null,
             onDismiss = { naming = false },
             onSave = { name ->
-                workout = workout.copy(name = name)
-                val preset = Preset(id = savedId ?: java.util.UUID.randomUUID().toString(), workout = workout)
+                val preset = Preset(
+                    id = presetId ?: java.util.UUID.randomUUID().toString(),
+                    workout = workout.copy(name = name),
+                )
                 storage.savePreset(preset)
-                savedId = preset.id
+                onChange(preset.workout, preset.id)
                 naming = false
                 scope.launch { snackbar.showSnackbar("Saved \"$name\" to presets") }
             },
@@ -205,7 +206,13 @@ private fun BlockEditor(block: Block, onChange: (Block) -> Unit) {
         is Block.Amrap -> DurationRow("Duration", block.durationSeconds, { onChange(block.copy(durationSeconds = it)) }, min = 15)
         is Block.Emom -> {
             DurationRow("Every", block.intervalSeconds, { onChange(block.copy(intervalSeconds = it)) }, min = 5)
-            NumberRow("Rounds", block.rounds, { onChange(block.copy(rounds = it)) })
+            if (!block.deathBy) NumberRow("Rounds", block.rounds, { onChange(block.copy(rounds = it)) })
+            SwitchRow(
+                label = "Death by",
+                checked = block.deathBy,
+                onChange = { onChange(block.copy(deathBy = it)) },
+                description = if (block.deathBy) "No round limit: tap Finish when you can't keep up" else "As long as possible, with no round limit",
+            )
         }
         is Block.Tabata -> {
             DurationRow("Work", block.workSeconds, { onChange(block.copy(workSeconds = it)) }, min = 5)

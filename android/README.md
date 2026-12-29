@@ -3,7 +3,7 @@
 A native Android workout timer (Kotlin + Jetpack Compose), for personal use, installed from an APK.
 
 ## Features
-- **Modes:** For Time (optional cap), AMRAP, EMOM, Tabata, Custom intervals, and Mix (chain any of them with rests).
+- **Modes:** For Time (optional cap), AMRAP, EMOM (or Death by: no round limit), Tabata, Custom intervals, and Mix (chain any of them with rests).
 - Get-ready countdown, big digital clock (portrait and landscape), colour per phase, round counter with splits.
 - Beeps, voice cues in English or French ("Go", "Rest", "Round 3", "Halfway", "One minute left"…), vibration.
 - Keeps running with the screen off: a foreground service with a notification (pause / stop) and a wake lock.

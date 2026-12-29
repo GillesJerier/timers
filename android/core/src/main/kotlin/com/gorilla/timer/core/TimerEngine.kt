@@ -36,6 +36,9 @@ class TimerEngine(val segments: List<Segment>) {
     /** Effective durations: open segments get a length once the athlete ends them. */
     private val durations: MutableList<Long?> = segments.map { it.durationMs }.toMutableList()
 
+    /** Death by blocks not ended yet: until then the total length is unknown. */
+    private val openBlocks = segments.filter { it.openRounds }.map { it.blockIndex }.toMutableSet()
+
     private var startedAt: Long? = null
     private var pausedAt: Long? = null
     private var pausedTotal = 0L
@@ -66,14 +69,20 @@ class TimerEngine(val segments: List<Segment>) {
 
     /**
      * Ends the current segment now and moves on: "Finish" on an open For Time, or "Skip" on any
-     * other segment. Ending the last segment finishes the workout.
+     * other segment. In a Death by it ends the whole block, not just the round. Ending the last
+     * segment finishes the workout.
      */
     fun endCurrentSegment(now: Long) {
         if (!isStarted) return
         val snap = snapshot(now)
         if (snap.finished) return
         durations[snap.segmentIndex] = snap.elapsedInSegmentMs
-        if (snap.segmentIndex == segments.lastIndex) frozenElapsed = snap.totalElapsedMs
+        var last = snap.segmentIndex
+        if (snap.segment.openRounds) {
+            openBlocks -= snap.segment.blockIndex
+            while (last < segments.lastIndex && segments[last + 1].blockIndex == snap.segment.blockIndex) durations[++last] = 0L
+        }
+        if (last == segments.lastIndex) frozenElapsed = snap.totalElapsedMs
     }
 
     /** Stops the whole workout now, keeping the time done so far. */
@@ -83,11 +92,27 @@ class TimerEngine(val segments: List<Segment>) {
         if (snap.finished) return
         durations[snap.segmentIndex] = snap.elapsedInSegmentMs
         for (i in snap.segmentIndex + 1..segments.lastIndex) durations[i] = 0L
+        openBlocks.clear()
         frozenElapsed = snap.totalElapsedMs
     }
 
     /** When a segment starts, in ms of workout time (open segments before it count once ended). */
     fun segmentStartMs(index: Int): Long = (0 until index.coerceIn(0, segments.size)).sumOf { durations[it] ?: 0L }
+
+    /** Rounds done in full in each Death by reached so far, by block index: the athlete's score. */
+    fun openRoundsDone(snapshot: TimerSnapshot): Map<Int, Int> {
+        val done = mutableMapOf<Int, Int>()
+        var end = 0L
+        for (i in 0..snapshot.segmentIndex) {
+            val d = durations[i] ?: break
+            end += d
+            val seg = segments[i]
+            if (!seg.openRounds) continue
+            val full = d == seg.durationMs && end <= snapshot.totalElapsedMs
+            done[seg.blockIndex] = (done[seg.blockIndex] ?: 0) + if (full) 1 else 0
+        }
+        return done
+    }
 
     /** Time spent in the block of the current segment, from the start of its first segment. */
     fun elapsedInBlockMs(snapshot: TimerSnapshot): Long {
@@ -97,7 +122,7 @@ class TimerEngine(val segments: List<Segment>) {
 
     fun snapshot(now: Long): TimerSnapshot {
         val elapsed = elapsed(now)
-        val total = if (durations.any { it == null }) null else durations.sumOf { it!! }
+        val total = if (openBlocks.isNotEmpty() || durations.any { it == null }) null else durations.sumOf { it!! }
         var cumulative = 0L
         for (i in segments.indices) {
             val d = durations[i]

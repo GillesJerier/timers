@@ -47,16 +47,22 @@ fun GorillaTimerApp(storage: Storage) {
             Screen.Home -> HomeScreen(
                 storage = storage,
                 timerRunning = timerState != null,
-                onMode = { type -> go(Screen.Setup(Workout.default(type, storage.settings.value.prepSeconds))) },
+                onMode = { type -> go(Screen.Setup(storage.lastSetup(type))) },
                 onResume = { go(Screen.Timer) },
                 onPresets = { go(Screen.Presets) },
                 onHistory = { go(Screen.History) },
                 onSettings = { go(Screen.Settings) },
             )
             is Screen.Setup -> SetupScreen(
-                initial = screen.workout,
+                workout = screen.workout,
                 presetId = screen.presetId,
                 storage = storage,
+                // Kept in the stack, so the values are still there when the timer is cancelled.
+                onChange = { workout, presetId ->
+                    val i = stack.indexOfLast { it is Screen.Setup }
+                    if (i >= 0) stack[i] = Screen.Setup(workout, presetId)
+                    storage.rememberSetup(workout, presetId)
+                },
                 onBack = ::back,
                 onStart = ::startWorkout,
             )

@@ -2,7 +2,9 @@ package com.gorilla.timer.data
 
 import android.content.Context
 import com.gorilla.timer.core.CueOptions
+import com.gorilla.timer.core.LastSetups
 import com.gorilla.timer.core.Workout
+import com.gorilla.timer.core.WorkoutType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,6 +89,18 @@ class Storage(context: Context) {
 
     private val _history = MutableStateFlow(read("history", ListSerializer(HistoryEntry.serializer())) ?: emptyList())
     val history: StateFlow<List<HistoryEntry>> = _history.asStateFlow()
+
+    private var lastSetups = read("last_setups", LastSetups.serializer()) ?: LastSetups()
+
+    /** The mode with the last values entered in its setup screen. */
+    fun lastSetup(type: WorkoutType): Workout = lastSetups.workoutFor(type, _settings.value.prepSeconds)
+
+    fun rememberSetup(workout: Workout, presetId: String?) {
+        val next = lastSetups.remember(workout, presetId)
+        if (next == lastSetups) return
+        lastSetups = next
+        write("last_setups", LastSetups.serializer(), next)
+    }
 
     fun updateSettings(change: (Settings) -> Settings) {
         val s = change(_settings.value)

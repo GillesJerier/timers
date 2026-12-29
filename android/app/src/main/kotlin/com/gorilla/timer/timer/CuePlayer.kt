@@ -92,7 +92,7 @@ class CuePlayer(context: Context, private val storage: Storage) {
                             when {
                                 cue.lastRound -> phrases.lastRound
                                 seg.totalRounds > 1 && seg.label !in GENERIC_WORK_LABELS -> "${seg.label}. ${phrases.roundGo(seg.round)}"
-                                seg.totalRounds > 1 -> phrases.roundGo(seg.round)
+                                seg.totalRounds > 1 || seg.openRounds -> phrases.roundGo(seg.round)
                                 seg.label !in GENERIC_WORK_LABELS -> "${seg.label}. ${phrases.go}"
                                 else -> phrases.go
                             },
@@ -208,7 +208,7 @@ class CuePlayer(context: Context, private val storage: Storage) {
 }
 
 /** Work labels that say nothing beyond "go", so the voice doesn't read them out. */
-private val GENERIC_WORK_LABELS = setOf("Work", "EMOM", "AMRAP", "For Time")
+private val GENERIC_WORK_LABELS = setOf("Work", "EMOM", "AMRAP", "For Time", "Death by")
 
 /** The sets of beeps the user can choose from (Settings > Sound type). */
 enum class SoundPack(val id: String, val label: String, val description: String, val tick: Int, val go: Int, val rest: Int, val finish: Int) {

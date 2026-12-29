@@ -125,7 +125,11 @@ class TimerService : Service() {
             SegmentKind.WORK -> s.segment.label
             SegmentKind.REST -> "Rest"
         }
-        val round = if (s.segment.totalRounds > 1) " · Round ${s.segment.round}/${s.segment.totalRounds}" else ""
+        val round = when {
+            s.segment.openRounds -> " · Round ${s.segment.round}"
+            s.segment.totalRounds > 1 -> " · Round ${s.segment.round}/${s.segment.totalRounds}"
+            else -> ""
+        }
         val paused = if (s.paused) " · Paused" else ""
         return "$phase$round · ${formatClock(s.displayMs, roundUp = !s.segment.countsUp)}$paused"
     }
