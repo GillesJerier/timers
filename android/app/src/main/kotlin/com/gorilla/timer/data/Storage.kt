@@ -148,9 +148,9 @@ class Storage(context: Context) {
     /** Reads a backup without applying it; fails with a readable message if it isn't one. */
     fun parseBackup(text: String): Result<Backup> = runCatching {
         json.decodeFromString(Backup.serializer(), text)
-    }.recoverCatching { throw IllegalArgumentException("This file isn't a Gorilla Timer backup.") }
+    }.recoverCatching { throw IllegalArgumentException("This file isn't a Gorilla Training backup.") }
         .mapCatching { b ->
-            require(b.app == BACKUP_APP_ID) { "This file isn't a Gorilla Timer backup." }
+            require(b.app == BACKUP_APP_ID) { "This file isn't a Gorilla Training backup." }
             require(b.format <= 1) { "This backup comes from a newer version of the app. Update the app first." }
             b
         }

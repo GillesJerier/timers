@@ -70,5 +70,5 @@ jobs:
           gh release delete apk-latest --cleanup-tag --yes || true
           gh release create apk-latest gorilla-timer.apk \
             --target "$GITHUB_SHA" \
-            --title "Gorilla Timer (build ${GITHUB_RUN_NUMBER})" \
+            --title "Gorilla Training (build ${GITHUB_RUN_NUMBER})" \
             --notes "Latest build from \`${GITHUB_REF_NAME}\` (${GITHUB_SHA::7}). Download gorilla-timer.apk on your phone and open it to install or update."

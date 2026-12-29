@@ -1,15 +1,25 @@
 package com.gorilla.timer.ui
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gorilla.timer.core.ProgramDay
+import com.gorilla.timer.core.ProgramWeek
 import com.gorilla.timer.core.Workout
 import com.gorilla.timer.data.Storage
+import com.gorilla.timer.data.WeekStore
 import com.gorilla.timer.timer.TimerController
+import kotlinx.coroutines.flow.MutableStateFlow
+import java.time.LocalDate
 
 sealed interface Screen {
     data object Home : Screen
@@ -18,10 +28,12 @@ sealed interface Screen {
     data object Presets : Screen
     data object History : Screen
     data object Settings : Screen
+    data class Import(val pdf: Uri) : Screen
+    data class Session(val week: ProgramWeek, val day: ProgramDay) : Screen
 }
 
 @Composable
-fun GorillaTimerApp(storage: Storage) {
+fun GorillaTimerApp(storage: Storage, weeks: WeekStore, sharedPdf: MutableStateFlow<Uri?>) {
     GorillaTheme {
         val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
         val timerState by TimerController.state.collectAsStateWithLifecycle()
@@ -41,11 +53,33 @@ fun GorillaTimerApp(storage: Storage) {
             if (TimerController.state.value != null && stack.last() != Screen.Timer) stack.add(Screen.Timer)
         }
 
+        // The day shown on the home screen; null = today, even when the date changes meanwhile.
+        var homeDate by remember { mutableStateOf<LocalDate?>(null) }
+
+        fun openImport(pdf: Uri) {
+            stack.removeAll { it is Screen.Import }
+            stack.add(Screen.Import(pdf))
+        }
+        val shared by sharedPdf.collectAsStateWithLifecycle()
+        LaunchedEffect(shared) {
+            shared?.let {
+                openImport(it)
+                sharedPdf.value = null
+            }
+        }
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(::openImport) }
+        fun pickPdf() = picker.launch(arrayOf("application/pdf"))
+
         BackHandler(enabled = stack.size > 1) { back() }
 
         when (val screen = stack.last()) {
             Screen.Home -> HomeScreen(
                 storage = storage,
+                weeks = weeks.weeks.collectAsStateWithLifecycle().value,
+                date = homeDate,
+                onDate = { homeDate = it },
+                onImport = ::pickPdf,
+                onSession = { week, day -> go(Screen.Session(week, day)) },
                 timerRunning = timerState != null,
                 onMode = { type -> go(Screen.Setup(storage.lastSetup(type))) },
                 onResume = { go(Screen.Timer) },
@@ -89,6 +123,18 @@ fun GorillaTimerApp(storage: Storage) {
                 onEdit = { preset -> go(Screen.Setup(preset.workout, preset.id)) },
                 onStart = { preset -> startWorkout(preset.workout) },
             )
+            is Screen.Import -> ImportScreen(
+                uri = screen.pdf,
+                store = weeks,
+                onBack = ::back,
+                onPick = ::pickPdf,
+                onAdded = { week ->
+                    homeDate = if (LocalDate.now() in week.start..week.end) null else week.start
+                    // Straight to the week, whatever was open when the PDF was shared.
+                    stack.removeAll { it != Screen.Home }
+                },
+            )
+            is Screen.Session -> SessionScreen(week = screen.week, day = screen.day, onBack = ::back)
             Screen.History -> HistoryScreen(storage = storage, onBack = ::back)
             Screen.Settings -> SettingsScreen(storage = storage, onBack = ::back)
         }

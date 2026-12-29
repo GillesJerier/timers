@@ -1,8 +1,11 @@
-# Gorilla Timer (Android)
+# Gorilla Training (Android)
 
-A native Android workout timer (Kotlin + Jetpack Compose), for personal use, installed from an APK.
+A native Android workout timer and training week reader (Kotlin + Jetpack Compose), for personal use, installed from an APK.
+
+The app was first called Gorilla Timer: its package, its backup format and the APK file keep that name, so updates and old backups still work.
 
 ## Features
+- **Training week:** share the weekly program PDF with the app (Android 15 or newer), pick the track, and the day's session is on the home screen. The PDF is read on the phone; lines the app doesn't understand are shown word for word.
 - **Modes:** For Time (optional cap), AMRAP, EMOM (or Death by: no round limit), Tabata, Custom intervals, and Mix (chain any of them with rests).
 - Get-ready countdown, big digital clock (portrait and landscape), colour per phase, round counter with splits.
 - Beeps, voice cues in English or French ("Go", "Rest", "Round 3", "Halfway", "One minute left"…), vibration.
@@ -15,8 +18,11 @@ Black screen, one light: the countdown sits inside a progress ring whose colour 
 (SIL Open Font License, `licenses/Manrope-OFL.txt`), static weights 400–800 in `app/src/main/res/font/`.
 
 ## Layout
-- `core/`: the timer engine, pure Kotlin with unit tests (`./gradlew -PcoreOnly=true :core:test` runs without the Android SDK).
+- `core/`: the timer engine and the weekly program reader, pure Kotlin with unit tests (`./gradlew -PcoreOnly=true :core:test` runs without the Android SDK).
 - `app/`: the Android app (screens, service, sounds, storage).
+
+The program documents are paid content and this repository is public: never commit one, nor a real session.
+The tests use made-up sessions.
 
 ## Getting the APK
 The **Android APK** GitHub Actions workflow builds the app on every push that touches `android/`,
