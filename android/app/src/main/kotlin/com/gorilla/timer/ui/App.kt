@@ -15,8 +15,12 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gorilla.timer.core.ProgramDay
 import com.gorilla.timer.core.ProgramWeek
+import com.gorilla.timer.core.SetEntry
+import com.gorilla.timer.core.SetKey
 import com.gorilla.timer.core.Workout
+import com.gorilla.timer.data.Backups
 import com.gorilla.timer.data.Storage
+import com.gorilla.timer.data.TrainingLog
 import com.gorilla.timer.data.WeekStore
 import com.gorilla.timer.timer.TimerController
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,9 +38,11 @@ sealed interface Screen {
 }
 
 @Composable
-fun GorillaTimerApp(storage: Storage, weeks: WeekStore, sharedPdf: MutableStateFlow<Uri?>) {
+fun GorillaTimerApp(storage: Storage, weeks: WeekStore, log: TrainingLog, backups: Backups, sharedPdf: MutableStateFlow<Uri?>) {
     GorillaTheme {
         val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
+        val sets by log.sets.collectAsStateWithLifecycle()
+        val drafts = remember { mutableStateMapOf<SetKey, SetEntry>() }
         val timerState by TimerController.state.collectAsStateWithLifecycle()
 
         fun go(screen: Screen) { stack.add(screen) }
@@ -44,7 +50,7 @@ fun GorillaTimerApp(storage: Storage, weeks: WeekStore, sharedPdf: MutableStateF
         fun startWorkout(workout: Workout) {
             // The get-ready countdown always comes from the settings, even for presets saved
             // with another value before it moved there.
-            TimerController.start(workout.copy(prepSeconds = storage.settings.value.prepSeconds))
+            TimerController.start(workout.copy(prepSeconds = storage.settings.value.prepSeconds), sets)
             stack.removeAll { it == Screen.Timer }
             stack.add(Screen.Timer)
         }
@@ -111,6 +117,9 @@ fun GorillaTimerApp(storage: Storage, weeks: WeekStore, sharedPdf: MutableStateF
                     TimerScreen(
                         state = state,
                         settings = storage.settings.collectAsStateWithLifecycle().value,
+                        sets = sets,
+                        log = log,
+                        drafts = drafts,
                         onBack = ::back,
                         onDone = {
                             TimerController.reset()
@@ -141,6 +150,8 @@ fun GorillaTimerApp(storage: Storage, weeks: WeekStore, sharedPdf: MutableStateF
                 week = screen.week,
                 day = screen.day,
                 history = storage.history.collectAsStateWithLifecycle().value,
+                sets = sets,
+                log = log,
                 choices = sessionChoices[screen.day.date] ?: SessionChoices(),
                 onChoices = { sessionChoices[screen.day.date] = it },
                 timerRunning = timerState?.snapshot?.finished == false,
@@ -149,7 +160,7 @@ fun GorillaTimerApp(storage: Storage, weeks: WeekStore, sharedPdf: MutableStateF
                 onBack = ::back,
             )
             Screen.History -> HistoryScreen(storage = storage, onBack = ::back)
-            Screen.Settings -> SettingsScreen(storage = storage, onBack = ::back)
+            Screen.Settings -> SettingsScreen(storage = storage, backups = backups, onBack = ::back)
         }
     }
 }

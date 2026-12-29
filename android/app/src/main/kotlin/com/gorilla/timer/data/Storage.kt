@@ -3,6 +3,9 @@ package com.gorilla.timer.data
 import android.content.Context
 import com.gorilla.timer.core.CueOptions
 import com.gorilla.timer.core.LastSetups
+import com.gorilla.timer.core.LoggedSet
+import com.gorilla.timer.core.ProgramWeeks
+import com.gorilla.timer.core.RoundTime
 import com.gorilla.timer.core.Workout
 import com.gorilla.timer.core.WorkoutType
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,12 +69,18 @@ data class HistoryEntry(
 @Serializable
 data class Backup(
     val app: String = BACKUP_APP_ID,
-    val format: Int = 1,
+    val format: Int = BACKUP_FORMAT,
     val exportedAtEpochMs: Long,
     val settings: Settings,
     val presets: List<Preset>,
     val history: List<HistoryEntry>,
+    /** Since format 2; null in an older backup, which then leaves the training log alone. */
+    val weeks: ProgramWeeks? = null,
+    val sets: List<LoggedSet>? = null,
+    val roundTimes: List<RoundTime>? = null,
 )
+
+private const val BACKUP_FORMAT = 2
 
 const val BACKUP_APP_ID = "gorilla-timer"
 
@@ -135,13 +144,16 @@ class Storage(context: Context) {
     }
 
     /** The whole state as a readable JSON backup. */
-    fun exportBackup(): String = prettyJson.encodeToString(
+    fun exportBackup(weeks: ProgramWeeks, sets: List<LoggedSet>, roundTimes: List<RoundTime>): String = prettyJson.encodeToString(
         Backup.serializer(),
         Backup(
             exportedAtEpochMs = System.currentTimeMillis(),
             settings = _settings.value,
             presets = _presets.value,
             history = _history.value,
+            weeks = weeks,
+            sets = sets,
+            roundTimes = roundTimes,
         ),
     )
 
@@ -151,11 +163,11 @@ class Storage(context: Context) {
     }.recoverCatching { throw IllegalArgumentException("This file isn't a Gorilla Training backup.") }
         .mapCatching { b ->
             require(b.app == BACKUP_APP_ID) { "This file isn't a Gorilla Training backup." }
-            require(b.format <= 1) { "This backup comes from a newer version of the app. Update the app first." }
+            require(b.format <= BACKUP_FORMAT) { "This backup comes from a newer version of the app. Update the app first." }
             b
         }
 
-    /** Replaces settings, presets and history with the backup's. */
+    /** Replaces settings, presets and history with the backup's; see [Backups] for the rest. */
     fun restore(backup: Backup) {
         _settings.value = backup.settings
         write("settings", Settings.serializer(), backup.settings)

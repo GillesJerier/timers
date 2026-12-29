@@ -330,7 +330,7 @@ fun NumberRow(
  * iPod-style click wheel, then CANCEL / OK. Tapping the number lets you type it.
  */
 @Composable
-private fun StepperDialog(
+internal fun StepperDialog(
     title: String,
     initial: Int,
     format: (Int) -> String,
@@ -393,10 +393,10 @@ private fun StepperDialog(
 }
 
 @Composable
-private fun StepSquare(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
+internal fun StepSquare(icon: ImageVector, contentDescription: String, size: Dp = 44.dp, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(44.dp)
+            .size(size)
             .clip(RoundedCornerShape(12.dp))
             .border(1.5.dp, LineStrong, RoundedCornerShape(12.dp))
             .clickable(role = Role.Button, onClick = onClick),
@@ -407,7 +407,7 @@ private fun StepSquare(icon: ImageVector, contentDescription: String, onClick: (
 }
 
 @Composable
-private fun NumberDialog(title: String, value: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
+internal fun NumberDialog(title: String, value: Int, onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
     var text by remember { mutableStateOf(value.toString()) }
     AlertDialog(
         onDismissRequest = onDismiss,

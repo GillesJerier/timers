@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gorilla.timer.core.Block
+import com.gorilla.timer.core.LoggedSet
 import com.gorilla.timer.core.ProgramDay
 import com.gorilla.timer.core.ProgramSection
 import com.gorilla.timer.core.ProgramWeek
@@ -54,12 +55,14 @@ import com.gorilla.timer.core.describe
 import com.gorilla.timer.core.minutes
 import com.gorilla.timer.core.parse
 import com.gorilla.timer.core.readableLines
+import com.gorilla.timer.core.setProgress
 import com.gorilla.timer.core.skippable
 import com.gorilla.timer.core.summary
 import com.gorilla.timer.core.timer
 import com.gorilla.timer.core.timerChoices
 import com.gorilla.timer.core.title
 import com.gorilla.timer.data.HistoryEntry
+import com.gorilla.timer.data.TrainingLog
 
 val BigTitleStyle = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 34.sp)
 
@@ -85,6 +88,8 @@ fun SessionScreen(
     week: ProgramWeek,
     day: ProgramDay,
     history: List<HistoryEntry>,
+    sets: List<LoggedSet>,
+    log: TrainingLog,
     choices: SessionChoices,
     onChoices: (SessionChoices) -> Unit,
     timerRunning: Boolean,
@@ -144,6 +149,8 @@ fun SessionScreen(
                     done = section.letter in done,
                     skipped = section == skipped,
                     enabled = !timerRunning,
+                    sets = sets,
+                    log = log,
                     rounds = choices.rounds[section.letter],
                     onRounds = { onChoices(choices.copy(rounds = choices.rounds + (section.letter to it))) },
                     onStart = onStart,
@@ -160,7 +167,11 @@ fun SessionScreen(
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
                 )
                 PillButton(
-                    if (done.isEmpty()) "Start session" else "Next block",
+                    when {
+                        timers[next.letter]?.setProgress(sets)?.let { it.first in 1 until it.second } == true -> "Resume"
+                        done.isEmpty() -> "Start session"
+                        else -> "Next block"
+                    },
                     onClick = { timers[next.letter]?.let(onStart) },
                     icon = Glyphs.Play, style = PillStyle.Brand, modifier = Modifier.fillMaxWidth(),
                 )
@@ -176,6 +187,8 @@ private fun SectionRow(
     done: Boolean,
     skipped: Boolean,
     enabled: Boolean,
+    sets: List<LoggedSet>,
+    log: TrainingLog,
     rounds: Int?,
     onRounds: (Int) -> Unit,
     onStart: (Workout) -> Unit,
@@ -184,6 +197,7 @@ private fun SectionRow(
     val summary = remember(section) {
         listOfNotNull(section.maxMinutes?.let { "$it min" }, section.summary().takeIf { it.isNotEmpty() }).joinToString(" · ")
     }
+    val progress = remember(timer, sets) { timer?.setProgress(sets)?.takeIf { it.first > 0 } }
     Column(Modifier.alpha(if (skipped) 0.35f else 1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
@@ -206,6 +220,9 @@ private fun SectionRow(
                 Column(Modifier.weight(1f)) {
                     Text(section.title, style = MaterialTheme.typography.titleMedium, color = Ink)
                     Text(summary, style = MaterialTheme.typography.bodySmall, color = InkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (progress != null) {
+                        Text("${progress.first} of ${progress.second} sets logged", style = MaterialTheme.typography.bodySmall, color = GorillaOrange)
+                    }
                 }
                 Spacer(Modifier.width(8.dp))
                 Icon(Glyphs.ChevronDown, contentDescription = null, tint = InkMuted, modifier = Modifier.size(20.dp).rotate(if (open) 180f else 0f))
@@ -218,8 +235,25 @@ private fun SectionRow(
         AnimatedVisibility(open) {
             Column {
                 SectionText(section)
+                if (timer != null) LoggedSets(timer, sets, log)
                 if (timer != null) TimerChoice(section, timer, rounds, onRounds)
             }
+        }
+    }
+}
+
+/** What was logged for this block that day, to check or correct. */
+@Composable
+private fun LoggedSets(timer: Workout, sets: List<LoggedSet>, log: TrainingLog) {
+    val section = timer.section ?: return
+    val block = timer.blocks.singleOrNull() as? Block.Sets ?: return
+    val steps = timer.guide.first().steps
+    val done = sets.filter { it.key.section == section }.map { it.key.round to it.key.step }.distinct()
+    if (done.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(start = 44.dp, bottom = 12.dp)) {
+        done.forEach { (round, step) ->
+            val lines = steps[((round - 1) * block.restSeconds.size + step) % steps.size]
+            LoggedRow("${block.unit} $round", section, round, step, lines, sets, log)
         }
     }
 }

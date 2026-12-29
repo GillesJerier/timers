@@ -55,9 +55,9 @@ class SectionTimerTest {
     fun strengthShowsTheSetToDo() {
         val w = assertNotNull(strength.timer(prepSeconds = 0))
         val sets = Timeline.build(w).filter { it.kind == SegmentKind.WORK }.map { w.guideFor(it).single() }
-        assertEquals(GuideLine("7", "Zebra Squat", "per side · RPE 7 · 31X1"), sets[0])
+        assertEquals(GuideLine("7", "Zebra Squat", "per side · RPE 7 · 31X1", Target(7, 7, rpe = 7)), sets[0])
         assertEquals("5", sets[1].amount)
-        assertEquals(GuideLine("Max", "Zebra Squat", "RPE 10 · 31X1 · load of set 1"), sets[2])
+        assertEquals(GuideLine("Max", "Zebra Squat", "RPE 10 · 31X1 · load of set 1", Target(null, null, rpe = 10, loadOfSet = 1)), sets[2])
     }
 
     @Test
