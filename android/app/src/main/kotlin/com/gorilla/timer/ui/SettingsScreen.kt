@@ -185,7 +185,7 @@ fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
             val version = remember {
                 runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
             }
-            Text("Gorilla Timer ${version ?: ""}", style = MaterialTheme.typography.bodySmall,
+            Text("Gorilla Training ${version ?: ""}", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 24.dp))
         }
     }
@@ -350,7 +350,7 @@ private fun BackupSection(storage: Storage) {
             }
             storage.parseBackup(text)
                 .onSuccess { pending = it }
-                .onFailure { toast(it.message ?: "This file isn't a Gorilla Timer backup.") }
+                .onFailure { toast(it.message ?: "This file isn't a Gorilla Training backup.") }
         }
     }
 

@@ -1,7 +1,9 @@
 package com.gorilla.timer
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -9,18 +11,42 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.IntentCompat
 import com.gorilla.timer.ui.GorillaTimerApp
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* optional */ }
 
+    /** The PDF another app has just handed over, until the import screen takes it. */
+    private val sharedPdf = MutableStateFlow<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val storage = (application as GorillaApp).storage
-        setContent { GorillaTimerApp(storage) }
+        // Not when the screen is rebuilt: the same PDF would be imported a second time.
+        if (savedInstanceState == null) sharedPdf.value = pdfOf(intent)
+        val app = application as GorillaApp
+        setContent { GorillaTimerApp(app.storage, app.weeks, sharedPdf) }
         askForNotifications()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        pdfOf(intent)?.let { sharedPdf.value = it }
+    }
+
+    private fun pdfOf(intent: Intent): Uri? {
+        // Coming back from the recent apps replays the first intent, whose access to the file is over.
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+        val uri = when (intent.action) {
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
+            Intent.ACTION_VIEW -> intent.data
+            else -> null
+        }
+        // Another app must not make this one read its own private files.
+        return uri?.takeIf { it.scheme == "content" }
     }
 
     /** The "timer running" notification needs this permission on Android 13+. */

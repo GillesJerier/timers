@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Gorilla Timer</string>
+    <string name="app_name">Gorilla Training</string>
+    <string name="import_week">Import a training week</string>
 </resources>
