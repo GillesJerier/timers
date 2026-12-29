@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -113,6 +114,7 @@ fun TimerScreen(
                                 PartLine(state)
                                 TotalLine(state)
                                 Spacer(Modifier.height(16.dp))
+                                Guide(state, Modifier.weight(1f, fill = false))
                                 Controls(state)
                             }
                         }
@@ -121,6 +123,8 @@ fun TimerScreen(
                         RingArea(state, Modifier.weight(1f).fillMaxWidth())
                         TotalLine(state)
                         Spacer(Modifier.height(16.dp))
+                        // Long lists scroll, so that the clock keeps at least half of the screen.
+                        Guide(state, Modifier.heightIn(max = this@BoxWithConstraints.maxHeight * 0.4f))
                         Controls(state)
                         Spacer(Modifier.height(8.dp))
                     }
@@ -214,6 +218,7 @@ private fun RingArea(state: TimerState, modifier: Modifier) {
     val phase = when {
         snap.paused -> "PAUSED · TAP TO RESUME"
         seg.kind == SegmentKind.PREPARE -> "GET READY"
+        seg.isOpenSet && seg.totalRounds > 1 -> "${seg.label} ${seg.round} / ${seg.totalRounds}".uppercase()
         else -> seg.label.uppercase()
     }
     val icon = when {
@@ -225,9 +230,10 @@ private fun RingArea(state: TimerState, modifier: Modifier) {
         }
     }
     val clock = formatClock(snap.displayMs, roundUp = !seg.countsUp && snap.remainingInSegmentMs != null)
-    val roundText = if (seg.totalRounds > 1) "ROUND ${seg.round} / ${seg.totalRounds}" else null
+    val target = seg.targetRounds
+    val roundText = if (target > 1) null else if (seg.totalRounds > 1) "ROUND ${seg.round} / ${seg.totalRounds}" else null
     val counted = if (seg.tracksRounds && seg.kind == SegmentKind.WORK) state.roundsInCurrentBlock else null
-    val countedText = if (seg.openRounds) "ROUND ${seg.round}" else counted?.let { "$it ROUND${if (it == 1) "" else "S"}" }
+    val countedText = if (target > 1) "ROUND ${(state.roundsInCurrentBlock + 1).coerceAtMost(target)} / $target" else if (seg.openRounds) "ROUND ${seg.round}" else counted?.let { "$it ROUND${if (it == 1) "" else "S"}" }
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val diameter: Dp = min(maxWidth.value, maxHeight.value).dp
@@ -252,11 +258,11 @@ private fun RingArea(state: TimerState, modifier: Modifier) {
                 diameter = diameter,
                 icon = icon,
                 clock = clock,
-                phase = if (roundText != null && seg.totalRounds > 12) "$phase · ${seg.round}/${seg.totalRounds}" else phase,
+                phase = if (roundText != null && seg.totalRounds > 12 && !seg.isOpenSet) "$phase · ${seg.round}/${seg.totalRounds}" else phase,
                 labelColor = label,
                 dimmed = snap.paused,
-                totalRounds = seg.totalRounds,
-                round = seg.round,
+                totalRounds = if (target > 1) target else seg.totalRounds,
+                round = if (target > 1) state.roundsInCurrentBlock + 1 else seg.round,
                 currentLit = seg.kind == SegmentKind.WORK,
                 countedText = countedText,
             )
@@ -362,6 +368,7 @@ private fun Controls(state: TimerState) {
     val seg = snap.segment
     val tracking = seg.tracksRounds && seg.kind == SegmentKind.WORK
     val haptics = LocalHapticFeedback.current
+    if (SessionControls(state)) return
     Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
         // Round counter on the left ("+" then undo), Skip / Finish on the right.
         if (tracking) {
@@ -438,6 +445,15 @@ private fun Summary(state: TimerState, onDone: () -> Unit, onAgain: () -> Unit) 
                 color = InkMuted,
                 style = MaterialTheme.typography.bodyMedium,
             )
+        }
+        state.setTimes.toSortedMap().forEach { (_, times) ->
+            Spacer(Modifier.height(28.dp))
+            times.forEachIndexed { i, t ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Set ${i + 1}", color = Ink, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Text(formatClock(t), color = Ink, style = ClockStyle.copy(fontSize = 20.sp))
+                }
+            }
         }
         state.roundSplits.toSortedMap().forEach { (blockIndex, splits) ->
             Spacer(Modifier.height(28.dp))

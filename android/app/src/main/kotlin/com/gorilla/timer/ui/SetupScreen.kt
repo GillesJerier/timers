@@ -220,6 +220,8 @@ private fun BlockEditor(block: Block, onChange: (Block) -> Unit) {
             NumberRow("Rounds", block.rounds, { onChange(block.copy(rounds = it)) })
         }
         is Block.Intervals -> IntervalsEditor(block, onChange)
+        // Made from a training day, never edited here.
+        is Block.Sets -> NumberRow("${block.unit}s", block.rounds, { onChange(block.copy(rounds = it)) })
         is Block.Rest -> DurationRow("Rest", block.seconds, { onChange(block.copy(seconds = it)) }, min = 5)
     }
 }
@@ -285,6 +287,7 @@ private fun blockTitle(block: Block) = when (block) {
     is Block.Emom -> "EMOM"
     is Block.Tabata -> "Tabata"
     is Block.Intervals -> "Intervals"
+    is Block.Sets -> "${block.unit}s"
     is Block.Rest -> "Rest"
 }
 

@@ -9,10 +9,13 @@ enum class WorkoutType { FOR_TIME, AMRAP, EMOM, TABATA, CUSTOM, MIX }
 /** One piece of a workout. A single-mode workout has one block; a MIX workout chains several. */
 @Serializable
 sealed interface Block {
-    /** Counts up. [capSeconds] = 0 means no time cap: the athlete taps "Finish". */
+    /**
+     * Counts up. [capSeconds] = 0 means no time cap: the athlete taps "Finish". With [rounds] > 0
+     * the rounds are known in advance, and the last one ends the block.
+     */
     @Serializable
     @SerialName("for_time")
-    data class ForTime(val capSeconds: Int = 0) : Block
+    data class ForTime(val capSeconds: Int = 0, val rounds: Int = 0) : Block
 
     /** As Many Rounds As Possible: counts down from [durationSeconds]. */
     @Serializable
@@ -42,6 +45,22 @@ sealed interface Block {
     @SerialName("rest")
     data class Rest(val seconds: Int = 60) : Block
 
+    /**
+     * Sets of any length, each ended by the athlete and followed by a rest. A round goes through as
+     * many steps as there are rests: [30, 90] is A, rest 0:30, B, rest 1:30, then A again.
+     *
+     * @param unit "Set" or "Round".
+     * @param timed true when the time of each round is a result worth showing.
+     */
+    @Serializable
+    @SerialName("sets")
+    data class Sets(
+        val rounds: Int,
+        val restSeconds: List<Int>,
+        val unit: String = "Set",
+        val timed: Boolean = false,
+    ) : Block
+
     companion object {
         val DEFAULT_ITEMS = listOf(
             IntervalItem("Work", 40, rest = false),
@@ -53,6 +72,22 @@ sealed interface Block {
 @Serializable
 data class IntervalItem(val label: String, val seconds: Int, val rest: Boolean = false)
 
+/** One line of what to do, shown under the clock: "15/12", "Cal Bike", "or 200 m Run". */
+@Serializable
+data class GuideLine(val amount: String, val name: String, val detail: String = "")
+
+/**
+ * What to do in one block. The steps follow the work phases and start over after the last one: one
+ * step per minute of an EMOM, per exercise of a circuit; a single step when nothing changes. Where
+ * the athlete counts the rounds, the step is the one of the round under way.
+ */
+@Serializable
+data class BlockGuide(val steps: List<List<GuideLine>>)
+
+/** The block of a training day a workout was made from. */
+@Serializable
+data class SectionRef(val date: String, val track: String, val letter: String)
+
 @Serializable
 data class Workout(
     val name: String,
@@ -60,6 +95,9 @@ data class Workout(
     val blocks: List<Block>,
     /** "3-2-1-GO" lead-in before the first block. */
     val prepSeconds: Int = 10,
+    /** What to do in each block, in the order of [blocks]; empty for a plain timer. */
+    val guide: List<BlockGuide> = emptyList(),
+    val section: SectionRef? = null,
 ) {
     companion object {
         fun default(type: WorkoutType, prepSeconds: Int = 10): Workout = when (type) {
@@ -79,12 +117,25 @@ data class Workout(
 
 /** Human-readable one-line summary, e.g. "AMRAP 10:00" or "Tabata 8 × 0:20/0:10". */
 fun Block.describe(): String = when (this) {
-    is Block.ForTime -> if (capSeconds > 0) "For Time, cap ${formatClock(capSeconds * 1000L)}" else "For Time, no cap"
+    is Block.ForTime -> when {
+        capSeconds > 0 -> "For Time, cap ${formatClock(capSeconds * 1000L)}"
+        rounds > 0 -> "For Time, $rounds round${if (rounds == 1) "" else "s"}"
+        else -> "For Time, no cap"
+    }
     is Block.Amrap -> "AMRAP ${formatClock(durationSeconds * 1000L)}"
     is Block.Emom -> if (deathBy) "Death by, every ${formatClock(intervalSeconds * 1000L)}" else "EMOM ${rounds} × ${formatClock(intervalSeconds * 1000L)}"
     is Block.Tabata -> "Tabata $rounds × ${formatClock(workSeconds * 1000L)}/${formatClock(restSeconds * 1000L)}"
     is Block.Intervals -> "Intervals $rounds × ${items.size} parts"
+    is Block.Sets -> "$rounds ${unit.lowercase()}${if (rounds == 1) "" else "s"}, rest " +
+        restSeconds.filter { it > 0 }.joinToString(" / ") { formatClock(it * 1000L) }
     is Block.Rest -> "Rest ${formatClock(seconds * 1000L)}"
+}
+
+/** What to do in [segment], or next when it is a rest. [counted] = rounds counted so far in its block. */
+fun Workout.guideFor(segment: Segment, counted: Int = 0): List<GuideLine> {
+    val steps = guide.getOrNull(segment.blockIndex)?.steps.orEmpty()
+    if (steps.isEmpty()) return emptyList()
+    return if (segment.tracksRounds) steps[counted.coerceIn(0, steps.lastIndex)] else steps[segment.workIndex % steps.size]
 }
 
 /** Total planned length in ms, or null when a block has no fixed end (For Time without cap, Death by). */
