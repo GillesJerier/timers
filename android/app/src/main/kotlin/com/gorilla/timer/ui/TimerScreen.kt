@@ -227,7 +227,7 @@ private fun RingArea(state: TimerState, modifier: Modifier) {
     val clock = formatClock(snap.displayMs, roundUp = !seg.countsUp && snap.remainingInSegmentMs != null)
     val roundText = if (seg.totalRounds > 1) "ROUND ${seg.round} / ${seg.totalRounds}" else null
     val counted = if (seg.tracksRounds && seg.kind == SegmentKind.WORK) state.roundsInCurrentBlock else null
-    val countedText = counted?.let { "$it ROUND${if (it == 1) "" else "S"}" }
+    val countedText = if (seg.openRounds) "ROUND ${seg.round}" else counted?.let { "$it ROUND${if (it == 1) "" else "S"}" }
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val diameter: Dp = min(maxWidth.value, maxHeight.value).dp
@@ -303,7 +303,7 @@ private fun RingContent(
         }
         Text(phase, style = PhaseLabelStyle, color = labelColor, maxLines = 1)
         if (countedText != null) {
-            // Rounds counted with the "+" button (AMRAP, For Time).
+            // Rounds counted with the "+" button (AMRAP, For Time), or the current Death by round.
             Spacer(Modifier.height(8.dp))
             Text(countedText, style = PhaseLabelStyle.copy(fontSize = 18.sp), color = Ink, maxLines = 1)
         }
@@ -386,7 +386,7 @@ private fun Controls(state: TimerState) {
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 24.dp),
         )
-        val isFinish = seg.countsUp && seg.kind == SegmentKind.WORK
+        val isFinish = (seg.countsUp || seg.openRounds) && seg.kind == SegmentKind.WORK
         RoundIconButton(
             if (isFinish) Glyphs.Flag else Glyphs.Skip,
             if (isFinish) "Finish" else "Skip",
@@ -430,6 +430,15 @@ private fun Summary(state: TimerState, onDone: () -> Unit, onAgain: () -> Unit) 
         Spacer(Modifier.height(28.dp))
         Text(formatClock(snap.totalElapsedMs), color = Ink, style = ClockStyle.copy(fontSize = 64.sp))
         Text("TOTAL TIME", style = PhaseLabelStyle, color = GorillaOrange, modifier = Modifier.padding(top = 8.dp))
+        state.openRoundsDone.toSortedMap().forEach { (blockIndex, rounds) ->
+            Spacer(Modifier.height(28.dp))
+            Text("$rounds full round${if (rounds == 1) "" else "s"}", color = Ink, style = MaterialTheme.typography.titleLarge)
+            Text(
+                state.workout.blocks.getOrNull(blockIndex)?.describe() ?: "",
+                color = InkMuted,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
         state.roundSplits.toSortedMap().forEach { (blockIndex, splits) ->
             Spacer(Modifier.height(28.dp))
             val title = state.workout.blocks.getOrNull(blockIndex)?.describe() ?: ""

@@ -19,10 +19,13 @@ sealed interface Block {
     @SerialName("amrap")
     data class Amrap(val durationSeconds: Int = 10 * 60) : Block
 
-    /** Every [intervalSeconds] for [rounds] rounds. */
+    /**
+     * Every [intervalSeconds] for [rounds] rounds. With [deathBy] the rounds keep coming until the
+     * athlete taps "Finish"; [rounds] is then unused, and kept for when it is switched off again.
+     */
     @Serializable
     @SerialName("emom")
-    data class Emom(val intervalSeconds: Int = 60, val rounds: Int = 10) : Block
+    data class Emom(val intervalSeconds: Int = 60, val rounds: Int = 10, val deathBy: Boolean = false) : Block
 
     /** Work / rest repeated [rounds] times. */
     @Serializable
@@ -78,16 +81,16 @@ data class Workout(
 fun Block.describe(): String = when (this) {
     is Block.ForTime -> if (capSeconds > 0) "For Time, cap ${formatClock(capSeconds * 1000L)}" else "For Time, no cap"
     is Block.Amrap -> "AMRAP ${formatClock(durationSeconds * 1000L)}"
-    is Block.Emom -> "EMOM ${rounds} × ${formatClock(intervalSeconds * 1000L)}"
+    is Block.Emom -> if (deathBy) "Death by, every ${formatClock(intervalSeconds * 1000L)}" else "EMOM ${rounds} × ${formatClock(intervalSeconds * 1000L)}"
     is Block.Tabata -> "Tabata $rounds × ${formatClock(workSeconds * 1000L)}/${formatClock(restSeconds * 1000L)}"
     is Block.Intervals -> "Intervals $rounds × ${items.size} parts"
     is Block.Rest -> "Rest ${formatClock(seconds * 1000L)}"
 }
 
-/** Total planned length in ms, or null when a block has no fixed end (For Time without cap). */
+/** Total planned length in ms, or null when a block has no fixed end (For Time without cap, Death by). */
 fun Workout.plannedDurationMs(): Long? {
     val segments = Timeline.build(this)
-    if (segments.any { it.durationMs == null }) return null
+    if (segments.any { it.durationMs == null || it.openRounds }) return null
     return segments.sumOf { it.durationMs!! }
 }
 

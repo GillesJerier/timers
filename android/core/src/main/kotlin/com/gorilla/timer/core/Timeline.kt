@@ -9,6 +9,8 @@ enum class SegmentKind { PREPARE, WORK, REST }
  *   that only ends when the athlete taps "Finish".
  * @param countsUp true when the big clock should count up (For Time) rather than down.
  * @param tracksRounds true when the athlete counts their own rounds with the "+1 round" button.
+ * @param openRounds true when the rounds of this block go on until the athlete taps "Finish"
+ *   (Death by); [totalRounds] is then 0.
  */
 data class Segment(
     val kind: SegmentKind,
@@ -20,9 +22,13 @@ data class Segment(
     val totalRounds: Int,
     val countsUp: Boolean = false,
     val tracksRounds: Boolean = false,
+    val openRounds: Boolean = false,
 )
 
 object Timeline {
+    /** Where a Death by stops by itself: far beyond what anyone can do, one more rep each round. */
+    const val MAX_OPEN_ROUNDS = 200
+
     /** Expands a workout into the ordered phases the clock walks through. */
     fun build(workout: Workout): List<Segment> {
         val out = mutableListOf<Segment>()
@@ -48,8 +54,14 @@ object Timeline {
         is Block.Amrap -> listOf(
             Segment(SegmentKind.WORK, block.durationSeconds * 1000L, "AMRAP", index, blockCount, 1, 1, tracksRounds = true),
         )
-        is Block.Emom -> (1..block.rounds).map { r ->
-            Segment(SegmentKind.WORK, block.intervalSeconds * 1000L, "EMOM", index, blockCount, r, block.rounds)
+        is Block.Emom -> if (block.deathBy) {
+            (1..MAX_OPEN_ROUNDS).map { r ->
+                Segment(SegmentKind.WORK, block.intervalSeconds * 1000L, "Death by", index, blockCount, r, 0, openRounds = true)
+            }
+        } else {
+            (1..block.rounds).map { r ->
+                Segment(SegmentKind.WORK, block.intervalSeconds * 1000L, "EMOM", index, blockCount, r, block.rounds)
+            }
         }
         is Block.Tabata -> (1..block.rounds).flatMap { r ->
             buildList {

@@ -23,6 +23,8 @@ data class TimerState(
     val snapshot: TimerSnapshot,
     /** Round split times (ms since the block started) by block index, for blocks counted by hand. */
     val roundSplits: Map<Int, List<Long>>,
+    /** Full rounds done in each Death by, by block index. */
+    val openRoundsDone: Map<Int, Int> = emptyMap(),
 ) {
     val roundsInCurrentBlock: Int get() = roundSplits[snapshot.segment.blockIndex]?.size ?: 0
 }
@@ -77,7 +79,7 @@ object TimerController {
         publish(e.snapshot(now()))
     }
 
-    /** Skips the current phase, or finishes an uncapped For Time. */
+    /** Skips the current phase, or finishes an uncapped For Time or a Death by. */
     @Synchronized
     fun endSegment() {
         val e = engine ?: return
@@ -137,7 +139,7 @@ object TimerController {
 
     private fun publish(snap: TimerSnapshot) {
         val w = workout ?: return
-        _state.value = TimerState(w, snap, splits.mapValues { it.value.toList() })
+        _state.value = TimerState(w, snap, splits.mapValues { it.value.toList() }, engine?.openRoundsDone(snap).orEmpty())
     }
 
     private fun saveHistory(snap: TimerSnapshot) {
@@ -148,15 +150,17 @@ object TimerController {
         val prepMs = segments.firstOrNull()?.takeIf { it.kind == SegmentKind.PREPARE }?.durationMs ?: 0L
         val workMs = (snap.totalElapsedMs - prepMs).coerceAtLeast(0L)
         if (workMs < 1_000) return // stopped during the countdown: nothing worth keeping
+        // A Death by has no planned end: stopping in the last one is how it is completed.
         val completed = segments.last().let { last ->
-            snap.segmentIndex == segments.lastIndex && snap.elapsedInSegmentMs == (last.durationMs ?: snap.elapsedInSegmentMs)
+            (last.openRounds && snap.segment.blockIndex == last.blockIndex) ||
+                snap.segmentIndex == segments.lastIndex && snap.elapsedInSegmentMs == (last.durationMs ?: snap.elapsedInSegmentMs)
         }
         storage.addHistory(
             HistoryEntry(
                 startedAtEpochMs = startedAtEpochMs,
                 workout = w,
                 workMs = workMs,
-                rounds = splits.mapValues { it.value.size },
+                rounds = splits.mapValues { it.value.size } + engine?.openRoundsDone(snap).orEmpty(),
                 completed = completed,
             ),
         )
