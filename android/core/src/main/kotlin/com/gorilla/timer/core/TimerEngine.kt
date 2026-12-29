@@ -85,6 +85,31 @@ class TimerEngine(val segments: List<Segment>) {
         if (last == segments.lastIndex) frozenElapsed = snap.totalElapsedMs
     }
 
+    /**
+     * Makes the current rest longer, or shorter when [deltaMs] is negative; shorter than the time
+     * already rested ends it. Other phases keep their length.
+     */
+    fun adjustRest(now: Long, deltaMs: Long) {
+        if (!isStarted) return
+        val snap = snapshot(now)
+        if (snap.finished || snap.segment.kind != SegmentKind.REST) return
+        val d = durations[snap.segmentIndex] ?: return
+        if (d + deltaMs <= snap.elapsedInSegmentMs) endCurrentSegment(now) else durations[snap.segmentIndex] = d + deltaMs
+    }
+
+    /** The next work phase after the current one, or null in the last one. */
+    fun nextWork(snapshot: TimerSnapshot): Segment? =
+        segments.drop(snapshot.segmentIndex + 1).firstOrNull { it.kind == SegmentKind.WORK }
+
+    /** Work time of each round ended so far in the [Block.Sets] of [workout] that are timed, by block index. */
+    fun setTimes(workout: Workout, snapshot: TimerSnapshot): Map<Int, List<Long>> {
+        val ended = if (snapshot.finished) snapshot.segmentIndex else snapshot.segmentIndex - 1
+        return segments.indices
+            .filter { i -> i <= ended && segments[i].isOpenSet && (workout.blocks[segments[i].blockIndex] as? Block.Sets)?.timed == true }
+            .groupBy { segments[it].blockIndex }
+            .mapValues { (_, sets) -> sets.groupBy { segments[it].round }.values.map { round -> round.sumOf { durations[it] ?: 0L } } }
+    }
+
     /** Stops the whole workout now, keeping the time done so far. */
     fun finishNow(now: Long) {
         if (!isStarted) return
@@ -130,7 +155,8 @@ class TimerEngine(val segments: List<Segment>) {
                 val inSeg = elapsed - cumulative
                 return TimerSnapshot(
                     segmentIndex = i,
-                    segment = segments[i],
+                    // A rest may have been made longer or shorter.
+                    segment = if (d == null || d == segments[i].durationMs) segments[i] else segments[i].copy(durationMs = d),
                     elapsedInSegmentMs = inSeg,
                     remainingInSegmentMs = d?.let { it - inSeg },
                     totalElapsedMs = elapsed,

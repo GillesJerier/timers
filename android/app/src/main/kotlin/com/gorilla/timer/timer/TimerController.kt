@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.gorilla.timer.core.Cue
 import com.gorilla.timer.core.CueDetector
+import com.gorilla.timer.core.Segment
 import com.gorilla.timer.core.SegmentKind
 import com.gorilla.timer.core.Timeline
 import com.gorilla.timer.core.TimerEngine
@@ -25,6 +26,10 @@ data class TimerState(
     val roundSplits: Map<Int, List<Long>>,
     /** Full rounds done in each Death by, by block index. */
     val openRoundsDone: Map<Int, Int> = emptyMap(),
+    /** The work phase after the current one. */
+    val nextWork: Segment? = null,
+    /** Work time of each set done, by block index, where it is a result (conditioning). */
+    val setTimes: Map<Int, List<Long>> = emptyMap(),
 ) {
     val roundsInCurrentBlock: Int get() = roundSplits[snapshot.segment.blockIndex]?.size ?: 0
 }
@@ -87,6 +92,23 @@ object TimerController {
         publish(e.snapshot(now()))
     }
 
+    /** Makes the current rest longer or shorter. */
+    @Synchronized
+    fun adjustRest(deltaMs: Long) {
+        val e = engine ?: return
+        e.adjustRest(now(), deltaMs)
+        publish(e.snapshot(now()))
+    }
+
+    /** One more round of a block whose rounds are known; the last one ends the block. */
+    @Synchronized
+    fun roundDone() {
+        val e = engine ?: return
+        val seg = e.snapshot(now()).segment
+        addRound()
+        if (seg.targetRounds > 0 && (splits[seg.blockIndex]?.size ?: 0) >= seg.targetRounds) endSegment()
+    }
+
     /** Ends the workout early but keeps it (and saves it to history). */
     @Synchronized
     fun finishNow() {
@@ -139,7 +161,8 @@ object TimerController {
 
     private fun publish(snap: TimerSnapshot) {
         val w = workout ?: return
-        _state.value = TimerState(w, snap, splits.mapValues { it.value.toList() }, engine?.openRoundsDone(snap).orEmpty())
+        val e = engine ?: return
+        _state.value = TimerState(w, snap, splits.mapValues { it.value.toList() }, e.openRoundsDone(snap), e.nextWork(snap), e.setTimes(w, snap))
     }
 
     private fun saveHistory(snap: TimerSnapshot) {
@@ -158,7 +181,8 @@ object TimerController {
         storage.addHistory(
             HistoryEntry(
                 startedAtEpochMs = startedAtEpochMs,
-                workout = w,
+                // What to do is in the imported week already: no need to keep it twice.
+                workout = w.copy(guide = emptyList()),
                 workMs = workMs,
                 rounds = splits.mapValues { it.value.size } + engine?.openRoundsDone(snap).orEmpty(),
                 completed = completed,

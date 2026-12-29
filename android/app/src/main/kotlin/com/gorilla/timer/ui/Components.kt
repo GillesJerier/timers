@@ -144,6 +144,8 @@ fun SegmentedControl(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    /** Shares the whole width equally between the options. */
+    fill: Boolean = false,
 ) {
     Row(
         modifier
@@ -154,12 +156,12 @@ fun SegmentedControl(
         options.forEachIndexed { i, label ->
             val on = i == selected
             Box(
-                Modifier
+                (if (fill) Modifier.weight(1f) else Modifier)
                     .height(44.dp)
                     .clip(CircleShape)
                     .then(if (on) Modifier.background(Surface3).border(1.dp, LineStrong, CircleShape) else Modifier)
                     .clickable(role = Role.RadioButton) { onSelect(i) }
-                    .padding(horizontal = 22.dp),
+                    .padding(horizontal = if (fill) 4.dp else 22.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(label.uppercase(), style = ButtonLabelStyle, color = Ink, maxLines = 1)

@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,6 +54,8 @@ fun GorillaTimerApp(storage: Storage, weeks: WeekStore, sharedPdf: MutableStateF
             if (TimerController.state.value != null && stack.last() != Screen.Timer) stack.add(Screen.Timer)
         }
 
+        // Short version and rounds chosen for a day, kept while its timers run.
+        val sessionChoices = remember { mutableStateMapOf<String, SessionChoices>() }
         // The day shown on the home screen; null = today, even when the date changes meanwhile.
         var homeDate by remember { mutableStateOf<LocalDate?>(null) }
 
@@ -134,7 +137,17 @@ fun GorillaTimerApp(storage: Storage, weeks: WeekStore, sharedPdf: MutableStateF
                     stack.removeAll { it != Screen.Home }
                 },
             )
-            is Screen.Session -> SessionScreen(week = screen.week, day = screen.day, onBack = ::back)
+            is Screen.Session -> SessionScreen(
+                week = screen.week,
+                day = screen.day,
+                history = storage.history.collectAsStateWithLifecycle().value,
+                choices = sessionChoices[screen.day.date] ?: SessionChoices(),
+                onChoices = { sessionChoices[screen.day.date] = it },
+                timerRunning = timerState?.snapshot?.finished == false,
+                onResume = { go(Screen.Timer) },
+                onStart = ::startWorkout,
+                onBack = ::back,
+            )
             Screen.History -> HistoryScreen(storage = storage, onBack = ::back)
             Screen.Settings -> SettingsScreen(storage = storage, onBack = ::back)
         }

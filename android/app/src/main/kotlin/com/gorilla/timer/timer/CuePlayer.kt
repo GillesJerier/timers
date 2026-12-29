@@ -88,15 +88,17 @@ class CuePlayer(context: Context, private val storage: Storage) {
                     SegmentKind.PREPARE -> speak(phrases.getReady)
                     SegmentKind.WORK -> {
                         beep(go)
-                        speak(
-                            when {
-                                cue.lastRound -> phrases.lastRound
-                                seg.totalRounds > 1 && seg.label !in GENERIC_WORK_LABELS -> "${seg.label}. ${phrases.roundGo(seg.round)}"
-                                seg.totalRounds > 1 || seg.openRounds -> phrases.roundGo(seg.round)
-                                seg.label !in GENERIC_WORK_LABELS -> "${seg.label}. ${phrases.go}"
-                                else -> phrases.go
-                            },
-                        )
+                        val line = when {
+                            seg.step > 0 && seg.say != null -> phrases.go
+                            seg.isOpenSet && seg.label == "Set" -> if (cue.lastRound) phrases.lastSet else phrases.setGo(seg.round)
+                            cue.lastRound -> phrases.lastRound
+                            seg.totalRounds > 1 && seg.label !in GENERIC_WORK_LABELS -> "${seg.label}. ${phrases.roundGo(seg.round)}"
+                            seg.totalRounds > 1 || seg.openRounds -> phrases.roundGo(seg.round)
+                            seg.label !in GENERIC_WORK_LABELS -> "${seg.label}. ${phrases.go}"
+                            else -> phrases.go
+                        }
+                        // "Round 4, go! Forearm Plank": what to do, when it changes from one phase to the next.
+                        speak(listOfNotNull(line, seg.say).joinToString(" "))
                         vibrate(400)
                     }
                     SegmentKind.REST -> {
@@ -208,7 +210,7 @@ class CuePlayer(context: Context, private val storage: Storage) {
 }
 
 /** Work labels that say nothing beyond "go", so the voice doesn't read them out. */
-private val GENERIC_WORK_LABELS = setOf("Work", "EMOM", "AMRAP", "For Time", "Death by")
+private val GENERIC_WORK_LABELS = setOf("Work", "EMOM", "AMRAP", "For Time", "Death by", "Round")
 
 /** The sets of beeps the user can choose from (Settings > Sound type). */
 enum class SoundPack(val id: String, val label: String, val description: String, val tick: Int, val go: Int, val rest: Int, val finish: Int) {
@@ -233,12 +235,14 @@ data class Phrases(
     val go: String,
     val rest: String,
     val lastRound: String,
+    val lastSet: String,
     val halfway: String,
     val oneMinuteLeft: String,
     val finished: String,
     val round: (Int) -> String,
     /** "Round 2, go!" at the start of each round. */
     val roundGo: (Int) -> String,
+    val setGo: (Int) -> String,
     /** A phase length read aloud: "1 minute", "1 minute 30", "20 seconds". */
     val duration: (Long) -> String,
     val minutes: (Int) -> String,
@@ -250,11 +254,13 @@ data class Phrases(
             go = "Go!",
             rest = "Rest",
             lastRound = "Last round! Go!",
+            lastSet = "Last set! Go!",
             halfway = "Halfway there!",
             oneMinuteLeft = "One minute left",
             finished = "Time! Great work.",
             round = { "Round $it" },
             roundGo = { "Round $it, go!" },
+            setGo = { "Set $it, go!" },
             duration = { spokenDuration(it, "second", "seconds", "minute", "minutes") },
             minutes = { if (it == 1) "1 minute" else "$it minutes" },
             number = { it.toString() },
@@ -264,11 +270,13 @@ data class Phrases(
             go = "C'est parti !",
             rest = "Repos",
             lastRound = "Dernier round ! C'est parti !",
+            lastSet = "Dernière série ! C'est parti !",
             halfway = "À mi-parcours !",
             oneMinuteLeft = "Plus qu'une minute",
             finished = "Terminé ! Bravo.",
             round = { "Round $it" },
             roundGo = { "Round $it, c'est parti !" },
+            setGo = { "Série $it, c'est parti !" },
             duration = { spokenDuration(it, "seconde", "secondes", "minute", "minutes") },
             minutes = { if (it == 1) "1 minute" else "$it minutes" },
             number = { it.toString() },

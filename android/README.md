@@ -5,6 +5,7 @@ A native Android workout timer and training week reader (Kotlin + Jetpack Compos
 The app was first called Gorilla Timer: its package, its backup format and the APK file keep that name, so updates and old backups still work.
 
 ## Features
+- **Session timers:** each block of the day starts its own timer, already set: rests between sets (adjustable), EMOM, For Time with its rounds, ladders. The exercise to do shows under the clock. Blocks with lines the app doesn't understand get no timer.
 - **Training week:** share the weekly program PDF with the app (Android 15 or newer), pick the track, and the day's session is on the home screen. The PDF is read on the phone; lines the app doesn't understand are shown word for word.
 - **Modes:** For Time (optional cap), AMRAP, EMOM (or Death by: no round limit), Tabata, Custom intervals, and Mix (chain any of them with rests).
 - Get-ready countdown, big digital clock (portrait and landscape), colour per phase, round counter with splits.
