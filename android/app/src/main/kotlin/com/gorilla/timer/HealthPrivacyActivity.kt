@@ -26,7 +26,7 @@ class HealthPrivacyActivity : ComponentActivity() {
                     ScreenBar("Health Connect", onBack = ::finish)
                     Text(
                         "Gorilla Training writes your finished sessions to Health Connect: their time, exercises, sets, reps, loads and effort.\n\n" +
-                            "It reads nothing from Health Connect, and sends nothing to a server. You can turn this off in the app's settings, " +
+                            "It only reads back its own sessions, to check them, and sends nothing to a server. You can turn this off in the app's settings, " +
                             "and delete the sessions in Health Connect.",
                         style = MaterialTheme.typography.bodyLarge, color = Ink, modifier = Modifier.padding(24.dp),
                     )

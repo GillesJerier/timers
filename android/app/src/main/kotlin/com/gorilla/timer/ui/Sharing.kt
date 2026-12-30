@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gorilla.timer.core.SharedSession
+import com.gorilla.timer.data.Check
 import com.gorilla.timer.data.HealthConnect
 import com.gorilla.timer.data.SendResult
 import com.gorilla.timer.data.Storage
@@ -79,7 +80,11 @@ fun ShareSession(storage: Storage, health: HealthConnect, id: String, title: Str
                 session == null -> "Nothing to send"
                 else -> when (val result = sent) {
                     null -> "Sending…"
-                    SendResult.Sent -> "Session sent"
+                    is SendResult.Sent -> when (val check = result.check) {
+                        is Check.Same -> "Session sent. ${check.sets} sets checked: all as logged"
+                        is Check.Different -> "Session sent, but ${check.sets} sets differ in Health Connect. ${check.example}"
+                        is Check.Unknown -> "Session sent, not checked: ${check.reason}"
+                    }
                     is SendResult.WithoutSets -> "Sent, but without its sets: ${result.reason}"
                     is SendResult.Failed -> "Couldn't send this session: ${result.reason}"
                 }
