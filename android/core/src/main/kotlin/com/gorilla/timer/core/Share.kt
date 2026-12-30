@@ -201,8 +201,18 @@ private fun noteLines(sets: List<SharedSet>, french: Boolean, circuit: String?):
             }
             // "2x10x60 kg", but "2x40 s x 20 kg": a unit in the middle needs air.
             val done = listOfNotNull(amount, load).joinToString(if (s.unit == ShareUnit.REPS) "x" else " x ").ifEmpty { "1 set" }
-            if (run.size > 1) "${run.size}x$done" else done
+            (if (run.size > 1) "${run.size}x$done" else done) + rpeText(run)
         } }
+    }
+}
+
+/** " (RPE 8)", or " (RPE 7, 8)" for equal sets that felt harder and harder. */
+private fun rpeText(run: List<SharedSet>): String {
+    val felt = run.mapNotNull { it.rpe }
+    return when {
+        felt.isEmpty() -> ""
+        felt.distinct().size == 1 -> " (RPE ${felt.first()})"
+        else -> " (RPE ${felt.joinToString(", ")})"
     }
 }
 
@@ -213,7 +223,7 @@ private fun loadText(kg: Double, meaning: LoadMeaning, french: Boolean): String 
 /** "2, 4, 6, 8 reps at +6 kg" for a ladder with one load, or none; empty when the sets need more than that. */
 private fun plainReps(sets: List<SharedSet>, meaning: LoadMeaning, french: Boolean): String {
     val oneLoad = sets.map { it.loadKg }.distinct().size == 1
-    if (sets.size < 2 || !oneLoad || equalRuns(sets).any { it.size > 1 } || sets.any { it.unit != ShareUnit.REPS || it.amount == null }) return ""
+    if (sets.size < 2 || !oneLoad || equalRuns(sets).any { it.size > 1 } || sets.any { it.unit != ShareUnit.REPS || it.amount == null || it.rpe != null }) return ""
     val load = sets.first().loadKg?.let { (if (french) " à " else " at ") + loadText(it, meaning, french) }.orEmpty()
     return sets.joinToString(", ") { "${it.amount}" } + " reps" + load
 }

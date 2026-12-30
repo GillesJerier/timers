@@ -104,10 +104,18 @@ class ShareTest {
         )
         val gallop = run("3 Sets", "5 DB Gallop 50/35", "-rest 90 seconds between sets-", counted = listOf(2))
         assertEquals(
-            "Zebra Press : 10x80 kg, 10x100 kg, 10x110 kg\nEn alternance : D1, D1, D1, D2, D3\nD1 Strict Bar Dip : 5x+10 kg, 2x10x+8 kg\nD2 Hoof Tap : 12 reps\nD3 Tail Hold : 40 s x 20 kg" +
+            "Zebra Press : 10x80 kg (RPE 7), 10x100 kg (RPE 8), 10x110 kg\nEn alternance : D1, D1, D1, D2, D3\nD1 Strict Bar Dip : 5x+10 kg, 2x10x+8 kg\nD2 Hoof Tap : 12 reps\nD3 Tail Hold : 40 s x 20 kg" +
                 "\nZebra Conditioning\nDB Gallop (charge par haltère) : 2x5x22,5 kg\nTemps par tour : 1:00, 1:00",
             sharedSession(day, track, sets, listOf(gallop), false, null, null, french = true)?.notes,
         )
+    }
+
+    @Test
+    fun theEffortIsInTheNotesOnly() {
+        val s = assertNotNull(session(listOf(set(1, 60, 10, rpe = 7), set(2, 60, 10, rpe = 8), set(3, 60, 8, rpe = 9), set(4, 60, 8, rpe = 9))))
+        assertEquals("Zebra Press: 2x10x60 kg (RPE 7, 8), 2x8x60 kg (RPE 9)", s.notes)
+        assertEquals("2x10 Zebra Press 60kg\n2x8 Zebra Press 60kg", s.text)
+        assertEquals("Zebra Press: 10x60 kg (RPE 7), 8x60 kg (RPE 8)", session(listOf(set(1, 60, 10, rpe = 7), set(2, 60, 8, rpe = 8)))?.notes)
     }
 
     @Test
