@@ -6,12 +6,15 @@ import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.gorilla.timer.core.Cue
 import com.gorilla.timer.core.CueDetector
+import com.gorilla.timer.core.LoggedSet
+import com.gorilla.timer.core.RoundTime
 import com.gorilla.timer.core.Segment
 import com.gorilla.timer.core.SegmentKind
 import com.gorilla.timer.core.Timeline
 import com.gorilla.timer.core.TimerEngine
 import com.gorilla.timer.core.TimerSnapshot
 import com.gorilla.timer.core.Workout
+import com.gorilla.timer.core.resumeIndex
 import com.gorilla.timer.data.HistoryEntry
 import com.gorilla.timer.data.Storage
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +53,9 @@ object TimerController {
     private var historySaved = false
     private val splits = mutableMapOf<Int, MutableList<Long>>()
 
+    /** Called once a workout is over and in the history, with the times of its rounds if it is part of a session. */
+    var onSaved: ((Workout, List<RoundTime>) -> Unit)? = null
+
     private val _state = MutableStateFlow<TimerState?>(null)
     val state: StateFlow<TimerState?> = _state.asStateFlow()
 
@@ -61,7 +67,7 @@ object TimerController {
     private fun now() = SystemClock.elapsedRealtime()
 
     @Synchronized
-    fun start(workout: Workout) {
+    fun start(workout: Workout, logged: List<LoggedSet> = emptyList()) {
         val segments = Timeline.build(workout)
         if (segments.isEmpty()) return
         val e = TimerEngine(segments)
@@ -72,7 +78,8 @@ object TimerController {
         historySaved = false
         splits.clear()
         startedAtEpochMs = System.currentTimeMillis()
-        e.start(now())
+        // A block left half-way goes on from the first set not logged.
+        e.start(now(), from = workout.resumeIndex(segments, logged))
         publish(e.snapshot(now()))
         ContextCompat.startForegroundService(appContext, Intent(appContext, TimerService::class.java))
     }
@@ -165,6 +172,15 @@ object TimerController {
         _state.value = TimerState(w, snap, splits.mapValues { it.value.toList() }, e.openRoundsDone(snap), e.nextWork(snap), e.setTimes(w, snap))
     }
 
+    private fun roundTimes(w: Workout, snap: TimerSnapshot): List<RoundTime> {
+        val section = w.section ?: return emptyList()
+        // Rounds counted by hand are kept as split times: turn them into lengths.
+        val counted = splits.mapValues { (_, s) -> s.mapIndexed { i, t -> t - (s.getOrNull(i - 1) ?: 0L) } }
+        return (counted + engine?.setTimes(w, snap).orEmpty()).flatMap { (block, times) ->
+            times.mapIndexed { i, ms -> RoundTime(section, block, i + 1, ms) }
+        }
+    }
+
     private fun saveHistory(snap: TimerSnapshot) {
         if (historySaved) return
         historySaved = true
@@ -188,5 +204,6 @@ object TimerController {
                 completed = completed,
             ),
         )
+        onSaved?.invoke(w, roundTimes(w, snap))
     }
 }

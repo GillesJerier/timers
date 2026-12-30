@@ -74,7 +74,13 @@ data class IntervalItem(val label: String, val seconds: Int, val rest: Boolean =
 
 /** One line of what to do, shown under the clock: "15/12", "Cal Bike", "or 200 m Run". */
 @Serializable
-data class GuideLine(val amount: String, val name: String, val detail: String = "")
+data class GuideLine(
+    val amount: String,
+    val name: String,
+    val detail: String = "",
+    /** What the program asks for, in the blocks whose sets are logged. */
+    val target: Target? = null,
+)
 
 /**
  * What to do in one block. The steps follow the work phases and start over after the last one: one

@@ -59,13 +59,25 @@ private fun SectionContent.Strength.toBlock(): TimedBlock? {
             s.tempo,
             s.loadOfSet?.let { "load of set $it" },
         )
-        listOf(GuideLine(s.reps?.toString() ?: "Max", exercise, detail.joinToString(" · ")))
+        val target = Target(s.reps?.min, s.reps?.max, AmountUnit.REPS, s.rpe?.min, s.loadOfSet)
+        listOf(GuideLine(s.reps?.toString() ?: "Max", exercise, detail.joinToString(" · "), target))
     }
     return TimedBlock(Block.Sets(sets.size, listOf(rest)), BlockGuide(steps))
 }
 
 private fun SectionContent.Circuit.toBlock(chosen: Int?): TimedBlock? =
     rounds?.let { setsOf(moves, null, chosen ?: it.max, "Round", timed = false) }
+
+/** What to log for an exercise of a circuit; null when there is nothing to count. */
+private fun Move.target(): Target? {
+    val (span, unit) = when {
+        reps != null -> reps to AmountUnit.REPS
+        seconds != null -> seconds to AmountUnit.SECONDS
+        meters != null -> meters to AmountUnit.METERS
+        else -> return null
+    }
+    return Target(span.min, span.max, unit)
+}
 
 /** The exercises up to each rest make one step; null when there is no rest at all to time. */
 private fun setsOf(moves: List<Move>, lastRest: Span?, rounds: Int, unit: String, timed: Boolean): TimedBlock? {
@@ -83,7 +95,7 @@ private fun setsOf(moves: List<Move>, lastRest: Span?, rounds: Int, unit: String
         }
     }
     if (rounds < 1 || rests.none { it > 0 }) return null
-    return TimedBlock(Block.Sets(rounds, rests, unit, timed), BlockGuide(steps.map { s -> s.map { it.line() } }))
+    return TimedBlock(Block.Sets(rounds, rests, unit, timed), BlockGuide(steps.map { s -> s.map { m -> if (timed) m.line() else m.line().copy(target = m.target()) } }))
 }
 
 private fun SectionContent.Conditioning.toBlocks(chosen: Int?): List<TimedBlock>? {

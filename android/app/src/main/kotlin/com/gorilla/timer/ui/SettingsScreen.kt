@@ -54,6 +54,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
 import com.gorilla.timer.data.Backup
+import com.gorilla.timer.data.Backups
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,7 +68,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
+fun SettingsScreen(storage: Storage, backups: Backups, onBack: () -> Unit) {
     val s by storage.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val player = remember { CuePlayer(context, storage) }
@@ -179,7 +180,8 @@ fun SettingsScreen(storage: Storage, onBack: () -> Unit) {
             ) { Text(if (ignoring) "Battery optimisation already off" else "Turn off battery optimisation") }
 
             Section("Backup")
-            BackupSection(storage)
+            AutoBackupSection(backups)
+            BackupSection(storage, backups)
 
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
             val version = remember {
@@ -312,12 +314,38 @@ private fun VoiceRow(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
+/** A copy of everything after each block of a session, in a folder chosen once. */
+@Composable
+private fun AutoBackupSection(backups: Backups) {
+    val auto by backups.auto.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) scope.launch { backups.setFolder(uri) }
+    }
+    SwitchRow(
+        "Automatic backup", auto.folder != null,
+        { on -> if (on) pick.launch(null) else scope.launch { backups.setFolder(null) } },
+        description = when {
+            auto.folder == null -> "After each block of a session, in a folder you choose"
+            auto.failed -> null
+            else -> auto.lastAtEpochMs?.let { "Last one: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it)) }
+        },
+    )
+    if (auto.failed) {
+        Text(
+            "The last automatic backup failed. Choose the folder again.",
+            style = MaterialTheme.typography.bodySmall, color = PhasePrepare, modifier = Modifier.padding(start = 4.dp),
+        )
+        OutlinedButton(onClick = { pick.launch(null) }, modifier = Modifier.padding(vertical = 8.dp)) { Text("Choose the folder") }
+    }
+}
+
 /**
- * Export writes settings, presets and history to a JSON file the user picks (Downloads, Drive…);
- * import reads one back and, after confirmation, replaces everything.
+ * Export writes everything to a JSON file the user picks (Downloads, Drive…);
+ * import reads one back and, after confirmation, replaces what it holds.
  */
 @Composable
-private fun BackupSection(storage: Storage) {
+private fun BackupSection(storage: Storage, backups: Backups) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<Backup?>(null) }
@@ -328,10 +356,10 @@ private fun BackupSection(storage: Storage) {
 
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val text = storage.exportBackup()
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
+                    val text = backups.export()
                     context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
                 }.isSuccess
             }
@@ -355,8 +383,7 @@ private fun BackupSection(storage: Storage) {
     }
 
     Text(
-        "Saves your settings, ${presets.size} preset${if (presets.size == 1) "" else "s"} and " +
-            "${history.size} workout${if (history.size == 1) "" else "s"} to a file. Keep it somewhere safe (Drive, your computer): " +
+        "Saves everything to a file: settings, presets, workouts, imported weeks and logged sets. Keep it somewhere safe (Drive, your computer): " +
             "uninstalling the app deletes its data.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -376,13 +403,13 @@ private fun BackupSection(storage: Storage) {
         val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(backup.exportedAtEpochMs))
         ConfirmDialog(
             title = "Restore this backup?",
-            text = "Backup from $date: ${backup.presets.size} presets and ${backup.history.size} workouts.\n\n" +
-                "It replaces your current settings, ${presets.size} presets and ${history.size} workouts.",
+            text = "Backup from $date: ${backup.presets.size} presets, ${backup.history.size} workouts and ${backup.sets?.size ?: 0} logged sets.\n\n" +
+                "It replaces your current settings, ${presets.size} presets and ${history.size} workouts" +
+                if (backup.sets != null) ", and every set logged on this phone." else ". This older backup has no logged sets: yours stay as they are.",
             confirm = "Restore",
             onConfirm = {
-                storage.restore(backup)
                 pending = null
-                toast("Backup restored")
+                scope.launch { toast(if (backups.restore(backup)) "Backup restored" else "The backup couldn't be fully restored") }
             },
             onDismiss = { pending = null },
         )

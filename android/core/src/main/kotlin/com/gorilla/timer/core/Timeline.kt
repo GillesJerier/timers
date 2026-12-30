@@ -31,6 +31,8 @@ data class Segment(
     val step: Int = 0,
     /** The exercises to read aloud, in a block where they change from one phase to the next. */
     val say: String? = null,
+    /** The time of this set is a result, so its minutes are worth announcing. */
+    val timed: Boolean = false,
 ) {
     /** A set the athlete ends by hand, then usually rests. */
     val isOpenSet: Boolean get() = kind == SegmentKind.WORK && durationMs == null && !tracksRounds
@@ -113,7 +115,7 @@ object Timeline {
             block.restSeconds.flatMapIndexed { i, rest ->
                 val last = r == block.rounds && i == block.restSeconds.lastIndex
                 listOfNotNull(
-                    Segment(SegmentKind.WORK, null, block.unit, index, blockCount, r, block.rounds, countsUp = true, step = i),
+                    Segment(SegmentKind.WORK, null, block.unit, index, blockCount, r, block.rounds, countsUp = true, step = i, timed = block.timed),
                     // No rest after the very last set: the next block brings its own.
                     if (last) null else Segment(SegmentKind.REST, rest * 1000L, "Rest", index, blockCount, r, block.rounds, step = i),
                 )

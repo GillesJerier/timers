@@ -63,10 +63,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.gorilla.timer.core.LoggedSet
 import com.gorilla.timer.core.SegmentKind
 import com.gorilla.timer.core.describe
 import com.gorilla.timer.core.formatClock
+import com.gorilla.timer.core.logsSet
 import com.gorilla.timer.data.Settings
+import com.gorilla.timer.data.TrainingLog
 import com.gorilla.timer.timer.TimerController
 import com.gorilla.timer.timer.TimerState
 import kotlin.math.PI
@@ -78,6 +81,9 @@ import kotlin.math.sin
 fun TimerScreen(
     state: TimerState,
     settings: Settings,
+    sets: List<LoggedSet>,
+    log: TrainingLog,
+    drafts: SetDrafts,
     onBack: () -> Unit,
     onDone: () -> Unit,
     onAgain: () -> Unit,
@@ -97,7 +103,13 @@ fun TimerScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         if (snap.finished) {
-            Summary(state, onDone = onDone, onAgain = onAgain)
+            Summary(state, sets, log, onDone = onDone, onAgain = onAgain)
+        } else if (state.workout.logsSet(snap.segment)) {
+            // Lifting: the values of the set matter, not the clock.
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                TopRow(state.workout.name, onBack = onBack, onStop = { confirmStop = true })
+                LogSet(state, state.workout.section!!, sets, log, drafts, Modifier.weight(1f))
+            }
         } else {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val landscape = maxWidth > maxHeight
@@ -115,6 +127,7 @@ fun TimerScreen(
                                 TotalLine(state)
                                 Spacer(Modifier.height(16.dp))
                                 Guide(state, Modifier.weight(1f, fill = false))
+                                JustLogged(state, sets, log)
                                 Controls(state)
                             }
                         }
@@ -125,6 +138,7 @@ fun TimerScreen(
                         Spacer(Modifier.height(16.dp))
                         // Long lists scroll, so that the clock keeps at least half of the screen.
                         Guide(state, Modifier.heightIn(max = this@BoxWithConstraints.maxHeight * 0.4f))
+                        JustLogged(state, sets, log)
                         Controls(state)
                         Spacer(Modifier.height(8.dp))
                     }
@@ -155,6 +169,13 @@ fun TimerScreen(
             },
         )
     }
+}
+
+/** During the rest, the set logged just before, to check or correct. */
+@Composable
+private fun JustLogged(state: TimerState, sets: List<LoggedSet>, log: TrainingLog) {
+    val seg = state.snapshot.segment
+    if (seg.kind == SegmentKind.REST && state.workout.section != null) LoggedRow(state, sets, log, seg.round, seg.step)
 }
 
 @Composable
@@ -424,7 +445,7 @@ private fun RoundCounterButton(enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Summary(state: TimerState, onDone: () -> Unit, onAgain: () -> Unit) {
+private fun Summary(state: TimerState, sets: List<LoggedSet>, log: TrainingLog, onDone: () -> Unit, onAgain: () -> Unit) {
     val snap = state.snapshot
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -445,6 +466,11 @@ private fun Summary(state: TimerState, onDone: () -> Unit, onAgain: () -> Unit) 
                 color = InkMuted,
                 style = MaterialTheme.typography.bodyMedium,
             )
+        }
+        val logged = sets.filter { it.key.section == state.workout.section }.map { it.key.round to it.key.step }.distinct().sortedWith(compareBy({ it.first }, { it.second }))
+        if (state.workout.blocks.size == 1 && logged.isNotEmpty()) {
+            Spacer(Modifier.height(28.dp))
+            logged.forEach { (round, step) -> LoggedRow(state, sets, log, round, step) }
         }
         state.setTimes.toSortedMap().forEach { (_, times) ->
             Spacer(Modifier.height(28.dp))

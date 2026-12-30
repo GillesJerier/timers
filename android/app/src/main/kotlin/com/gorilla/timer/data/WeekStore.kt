@@ -19,6 +19,9 @@ class WeekStore(context: Context) {
     private val _weeks = MutableStateFlow(load())
     val weeks: StateFlow<ProgramWeeks> = _weeks.asStateFlow()
 
+    /** Replaces every week, from a backup. */
+    fun replaceAll(weeks: ProgramWeeks): Boolean = save(weeks).also { if (it) _weeks.value = weeks }
+
     /** False when the phone couldn't write the file; the week is then not kept. */
     fun add(week: ProgramWeek): Boolean {
         val next = _weeks.value.with(week)

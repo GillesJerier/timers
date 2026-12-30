@@ -47,8 +47,11 @@ class TimerEngine(val segments: List<Segment>) {
     val isStarted get() = startedAt != null
     val isPaused get() = pausedAt != null
 
-    fun start(now: Long) {
-        if (startedAt == null) startedAt = now
+    /** @param from the phase to begin with, after the get-ready countdown: the ones before it are skipped. */
+    fun start(now: Long, from: Int = 0) {
+        if (startedAt != null) return
+        for (i in 0 until from.coerceAtMost(segments.lastIndex)) if (segments[i].kind != SegmentKind.PREPARE) durations[i] = 0L
+        startedAt = now
     }
 
     fun pause(now: Long) {
@@ -99,7 +102,9 @@ class TimerEngine(val segments: List<Segment>) {
 
     /** The next work phase after the current one, or null in the last one. */
     fun nextWork(snapshot: TimerSnapshot): Segment? =
-        segments.drop(snapshot.segmentIndex + 1).firstOrNull { it.kind == SegmentKind.WORK }
+        (snapshot.segmentIndex + 1..segments.lastIndex)
+            .firstOrNull { segments[it].kind == SegmentKind.WORK && durations[it] != 0L }
+            ?.let { segments[it] }
 
     /** Work time of each round ended so far in the [Block.Sets] of [workout] that are timed, by block index. */
     fun setTimes(workout: Workout, snapshot: TimerSnapshot): Map<Int, List<Long>> {

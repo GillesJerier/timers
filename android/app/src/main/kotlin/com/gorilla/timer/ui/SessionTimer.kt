@@ -86,7 +86,7 @@ private fun GuideRow(line: GuideLine) {
     }
 }
 
-private const val DOUBLE_TAP_MS = 600L
+internal const val DOUBLE_TAP_MS = 600L
 
 /**
  * The buttons of a set, of the rest after it, and of a round known in advance: one big button for
@@ -100,7 +100,7 @@ fun SessionControls(state: TimerState): Boolean {
     // The next button takes the place of the one just tapped: a double tap must not count twice.
     val since = state.snapshot.elapsedInSegmentMs - if (seg.targetRounds > 1) state.roundSplits[seg.blockIndex]?.lastOrNull() ?: 0L else 0L
     fun tap(action: () -> Unit) {
-        if (since < DOUBLE_TAP_MS) return
+        if (since < DOUBLE_TAP_MS && !state.snapshot.paused) return
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         action()
     }

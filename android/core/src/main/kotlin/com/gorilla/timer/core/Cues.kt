@@ -51,7 +51,7 @@ class CueDetector(private val segments: List<Segment>, private val options: CueO
                 if (n * 1000L < duration && crossed(n * 1000L)) out += Cue.Countdown(n)
             }
         }
-        if (seg.countsUp && options.minuteMarks) {
+        if (seg.countsUp && options.minuteMarks && (!seg.isOpenSet || seg.timed)) {
             val prevMin = prevElapsed / 60_000
             val curMin = curElapsed / 60_000
             val remaining = duration?.let { it - curElapsed }
