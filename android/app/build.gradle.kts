@@ -70,7 +70,7 @@ android {
     }
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.systemProperty("roborazzi.test.record", "true"); it.systemProperty("robolectric.pixelCopyRenderMode", "hardware"); it.maxHeapSize = "3g" }
+        unitTests.all { it.systemProperty("roborazzi.test.record", "true"); it.systemProperty("robolectric.pixelCopyRenderMode", "hardware"); it.systemProperty("user.timezone", "Pacific/Honolulu"); it.maxHeapSize = "3g" }
     }
     lint {
         // A personal app: don't let lint warnings block the APK.

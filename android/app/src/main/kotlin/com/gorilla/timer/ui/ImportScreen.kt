@@ -113,7 +113,7 @@ private fun Message(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Found(pdf: PdfText, weeks: List<ProgramWeek>, store: WeekStore, onAdd: (ProgramWeek) -> Unit) {
+internal fun Found(pdf: PdfText, weeks: List<ProgramWeek>, store: WeekStore, onAdd: (ProgramWeek) -> Unit) {
     val context = LocalContext.current
     var week by remember { mutableStateOf(store.weeks.value.preferred(weeks) ?: weeks.first()) }
     var recovery by remember { mutableStateOf(true) }

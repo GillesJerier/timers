@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.*
@@ -24,6 +26,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 import java.time.LocalDate
+import java.io.File
 
 @OptIn(ExperimentalRoborazziApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -31,125 +34,145 @@ import java.time.LocalDate
 @Config(sdk = [34], qualifiers = "w384dp-h820dp-xxhdpi")
 class ShotsTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
-    private val monday = """
-        A) Daily Focus Notes:
-        Zebra Squat
-        Stand like a zebra. Keep all
-        four hooves on the floor.
-        Short on time? Remove Strength Balance or Zebra Conditioning based on your goals.
-        B) Warmup (8 min):
-        2 min Cardio of Choice
-        +
-        2-3 Sets
-        1. Hoof Taps; 10 reps/side
-        2. Tail Stretch; 3 reps/side with 5 sec stretch.
-        C) Strength Intensity (15 min):
-        Zebra Squat
-        4 Working Sets; rest 2-3 min
-        Warm-Up Set - 9 reps @31X1 Tempo - Easy
-        Working Set 1 - 7 reps/side @31X1 Tempo - RPE 7
-        Working Set 2 - 5 reps @31X1 Tempo - RPE 8-9
-        Working Set 3 - 3 reps @31X1 Tempo - RPE 9
-        Working Set 4 - Max Unbroken reps @31X1 Tempo - RPE 10 - Set 1 weight.
-        RPE = how hard it felt to the zebra.
-        D) Strength Balance (10 min):
-        3 sets
-        1. Stripe Press; 6-8 reps @20X0 Tempo
-        directly into
-        2. Savanna Carry; 30m
-        rest 90 sec and back to 1.
-        Loading Note:
-        Pick a load you can
-        carry home.
-        E) Zebra Conditioning (12-14 min):
-        3 Sets
-        14/11 Cal Bike (Male/Female)
-        6 DB Gallop 45/30
-        20 Big Hops or 40 Small Hops
-        -rest 90 seconds between sets-
-    """
 
-
+    private fun session(lift: String, press: String, metcon: String) = """
+A) Daily Focus Notes:
+$lift
+Brace before each rep. Keep the
+bar over the middle of the foot.
+Short on time? Remove Strength Balance or $metcon based on your goals.
+B) Warmup (8 min):
+2 min Cardio of Choice
++
+2-3 Sets
+1. Glute Bridge; 10 reps
+2. Hip Stretch; 3 reps/side with 5 sec stretch.
+C) Strength Intensity (15 min):
+$lift
+4 Working Sets; rest 2-3 min
+Working Set 1 - 8 reps @30X1 Tempo - RPE 7
+Working Set 2 - 8 reps @30X1 Tempo - RPE 8
+Working Set 3 - 6 reps @30X1 Tempo - RPE 8
+Working Set 4 - 6 reps @30X1 Tempo - RPE 9
+D) Strength Balance (10 min):
+3 sets
+1. $press; 8-10 reps @20X0 Tempo
+directly into
+2. Farmer Carry; 30m
+rest 90 sec and back to 1.
+E) $metcon (12-14 min):
+3 Sets
+14/11 Cal Bike (Male/Female)
+8 DB Thruster 45/30
+10 Burpees
+-rest 90 seconds between sets-
+"""
     private val app get() = rule.activity.application as GorillaApp
-    private val today = LocalDate.now()
     private val names = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
     private val week: ProgramWeek by lazy {
         val text = buildString {
-            appendLine("Zoo Condition 3x")
+            appendLine("Demo Condition 3x")
             appendLine("Monday, July 6th, 2026")
             names.forEachIndexed { i, name ->
                 appendLine("$name, July ${6 + i}th, 2026")
-                appendLine("Week 4 Day ${i + 1} - Persist ZOO CONDITION 3x")
-                when (i) { 0, 2, 4 -> appendLine(monday.trimIndent()); 6 -> appendLine("A letter from the zoo keeper."); else -> appendLine("A) Active Recovery Work:\nWalk around the zoo.") }
+                appendLine("Week 1 Day ${i + 1} - Persist DEMO CONDITION 3x")
+                appendLine(when (i) {
+                    0 -> session("Sumo Deadlift", "Push Press", "Full Body Conditioning")
+                    2 -> session("Front Squat", "Chest Supported Row", "Engine Conditioning")
+                    4 -> session("Bench Press", "Split Squat", "Core Conditioning")
+                    6 -> "A letter from the coach."
+                    else -> "A) Active Recovery Work:\nWalk for 30 minutes."
+                }.trim())
             }
         }
         val w = ProgramReader.read(text).single()
-        w.copy(days = w.days.mapIndexed { i, d -> d.copy(date = today.plusDays(i.toLong()).toString()) })
+        w.copy(days = w.days.mapIndexed { i, d -> d.copy(date = LocalDate.of(2026, 12, 28).plusDays(i.toLong()).toString()) })
     }
-    private val day get() = week.days[0]
+    private val day get() = week.days[2]
     private fun ref(l: String) = SectionRef(day.date, week.track, l)
     private fun timer(l: String) = day.sections.first { it.letter == l }.timer(null, ref(l))!!
-    private fun set(date: String, round: Int, kg: Int, reps: Int, l: String = "C", name: String = "Zebra Squat", rpe: Int? = 9) =
-        LoggedSet(SetKey(SectionRef(date, week.track, l), round), name, SetEntry(kg, reps, rpe), AmountUnit.REPS, 1_000L * round)
-    private val sets by lazy {
-        listOf(28L to 82, 21L to 90, 14L to 88, 7L to 95).flatMap { (ago, kg) -> (1..3).map { set(today.minusDays(ago).toString(), it, kg - 6 + 2 * it, 6) } } +
-            listOf(set(day.date, 1, 80, 7), set(day.date, 2, 90, 5))
+    private val t0 = java.time.LocalDateTime.of(2026, 12, 30, 7, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    private fun set(date: String, round: Int, kg: Int, reps: Int, rpe: Int) =
+        LoggedSet(SetKey(SectionRef(date, week.track, "C"), round), "Front Squat", SetEntry(kg, reps, rpe), AmountUnit.REPS, t0 + (9 + 3 * round) * 60_000L)
+    private val past by lazy {
+        listOf("2026-12-02" to 62, "2026-12-09" to 64, "2026-12-16" to 65, "2026-12-23" to 68)
+            .flatMap { (d, kg) -> listOf(set(d, 1, kg - 8, 8, 7), set(d, 2, kg - 4, 8, 8), set(d, 3, kg, 6, 8), set(d, 4, kg + 2, 6, 9)) }
+    }
+    private val now by lazy { listOf(set(day.date, 1, 64, 8, 7), set(day.date, 2, 68, 8, 8), set(day.date, 3, 72, 6, 8), set(day.date, 4, 74, 6, 9)) }
+    private val balance by lazy {
+        (1..3).flatMap { r -> listOf(
+            LoggedSet(SetKey(ref("D"), r, 0), "Chest Supported Row", SetEntry(22, 10), AmountUnit.REPS, t0 + (24 + 3 * r) * 60_000L),
+            LoggedSet(SetKey(ref("D"), r, 1), "Farmer Carry", SetEntry(24, 30), AmountUnit.METERS, t0 + (25 + 3 * r) * 60_000L)) }
     }
 
     @Before fun ready() { TimerController.reset() }
 
-    private fun shot(name: String, glow: Float = 0.4f, before: () -> Unit = {}, content: @Composable () -> Unit) {
-        rule.setContent { GorillaTheme { Box(Modifier.fillMaxSize().backdrop(glow)) { content() } } }
-        rule.waitForIdle()
-        before()
-        rule.waitForIdle()
-        captureScreenRoboImage("shots/$name.png")
+    private val taps = StringBuilder()
+    private fun tap(shot: String, text: String) {
+        val b = rule.onAllNodes(hasText(text) or hasContentDescription(text)).onFirst().fetchSemanticsNode().boundsInRoot
+        File("shots").mkdirs(); File("shots/taps.txt").appendText("$shot|$text|${b.center.x.toInt()}|${b.center.y.toInt()}\n")
+    }
+    private fun pic(name: String) { rule.waitForIdle(); captureScreenRoboImage("shots/$name.png") }
+    private fun show(glow: Float = 0.4f, content: @Composable () -> Unit) {
+        rule.setContent { GorillaTheme { Box(Modifier.fillMaxSize().backdrop(glow)) { content() } } }; rule.waitForIdle()
+    }
+    private fun go(s: Double) { ShadowSystemClock.advanceBy(Duration.ofMillis((s * 1000).toLong())); TimerController.tick() }
+    private val drafts = mutableStateMapOf<SetKey, SetEntry>()
+    @Composable private fun Timer(logged: List<LoggedSet>) {
+        val s = TimerController.state.collectAsState().value
+        if (s != null) TimerScreen(s, app.storage.settings.value, logged, app.log, drafts, {}, {}, {}, {})
     }
 
-    private fun run(workout: Workout, seconds: Long, logged: List<LoggedSet> = emptyList(), act: () -> Unit = {}) {
-        TimerController.start(workout.copy(prepSeconds = 0), logged)
-        act()
-        ShadowSystemClock.advanceBy(Duration.ofSeconds(seconds))
-        TimerController.tick()
+    @Test fun import() { show { Found(PdfText("demo-week.pdf", 14, ""), listOf(week), app.weeks) {} }; tap("imp", "Add to my week"); pic("imp") }
+    @Test fun home() {
+        show { HomeScreen(app.storage, ProgramWeeks().with(week), LocalDate.of(2026, 12, 30).takeIf { it != LocalDate.now() }, {}, {}, { _, _ -> }, false, {}, {}, {}, {}, {}, {}) }
+        tap("home", "Open session"); pic("home")
     }
-
-    @Composable private fun Timer(logged: List<LoggedSet> = sets) =
-        TimerScreen(TimerController.state.value!!, app.storage.settings.value, logged, app.log, mutableStateMapOf(), {}, {}, {}, {})
-
-    private fun home(name: String, weeks: ProgramWeeks, running: Boolean = false, before: () -> Unit = {}) = shot(name, before = before) {
-        HomeScreen(app.storage, weeks, null, {}, {}, { _, _ -> }, running, {}, {}, {}, {}, {}, {})
+    @Test fun ses() {
+        val c = mutableStateOf(SessionChoices())
+        show { SessionScreen(week, day, listOf(HistoryEntry(startedAtEpochMs = 0, workout = Workout("B", WorkoutType.MIX, listOf(Block.Rest()), section = ref("B")), workMs = 1, completed = true)), past, app.log, c.value, { c.value = it }, false, {}, {}, {}, {}) }
+        pic("ses0"); val short = rule.onNodeWithText("Short", substring = true)
+        val b = short.fetchSemanticsNode().boundsInRoot; File("shots/taps.txt").appendText("ses0|Short|${b.center.x.toInt()}|${b.center.y.toInt()}\n")
+        short.performClick(); tap("ses1", "Next block"); pic("ses1")
     }
-
-    @Test fun home() = home("01-home", ProgramWeeks().with(week))
-    @Test fun homeEmpty() = home("02-home-empty", ProgramWeeks())
-    private fun session(name: String, choices: SessionChoices, before: () -> Unit = {}) = shot(name, before = before) {
-        SessionScreen(week, day, listOf(HistoryEntry(startedAtEpochMs = 0, workout = Workout("B", WorkoutType.MIX, listOf(Block.Rest()), section = ref("B")), workMs = 1, completed = true)),
-            sets, app.log, choices, {}, false, {}, {}, {}, {})
+    @Test fun log() {
+        val sets = past + now.take(2)
+        TimerController.start(timer("C").copy(prepSeconds = 0), sets); go(25.0)
+        val key = SetKey(ref("C"), 3)
+        drafts[key] = SetEntry(70, 6, 8)
+        show(1f) { Timer(sets) }
+        tap("log", "More Load"); tap("log", "Log set, start rest"); pic("log0")
+        drafts[key] = SetEntry(71, 6, 8); pic("log1"); drafts[key] = SetEntry(72, 6, 8); pic("log2")
     }
-    @Test fun session() = session("03-session", SessionChoices())
-    @Test fun sessionOpen() = session("04-session-open", SessionChoices(short = true)) { rule.onNodeWithText("Strength Intensity").performClick() }
-    @Test fun logSet() { run(timer("C"), 20, sets); shot("05-log-set", 1f) { Timer() } }
-    @Test fun rest() { run(timer("C"), 47, sets.dropLast(1)) { ShadowSystemClock.advanceBy(Duration.ofSeconds(30)); TimerController.endSegment() }; shot("06-rest", 1f) { Timer() } }
-    @Test fun conditioning() { run(timer("E"), 95); shot("07-conditioning", 1f) { Timer() } }
-    @Test fun tabata() { run(Workout("Tabata", WorkoutType.TABATA, listOf(Block.Tabata())), 73); shot("08-tabata", 1f) { Timer() } }
-    @Test fun amrap() { run(Workout("AMRAP", WorkoutType.AMRAP, listOf(Block.Amrap(12 * 60))), 200) { ShadowSystemClock.advanceBy(Duration.ofSeconds(90)); TimerController.addRound() }; shot("09-amrap", 1f) { Timer() } }
-    @Test fun emomPaused() { run(Workout("EMOM", WorkoutType.EMOM, listOf(Block.Emom())), 80); TimerController.togglePause(); shot("10-emom-paused", 1f) { Timer() } }
-    @Test fun forTime() { run(Workout("For Time", WorkoutType.FOR_TIME, listOf(Block.ForTime(0))), 3750); shot("11-for-time", 1f) { Timer() } }
-    @Test @Config(qualifiers = "w820dp-h384dp-land-xxhdpi") fun landscape() { run(Workout("Tabata", WorkoutType.TABATA, listOf(Block.Tabata())), 73); shot("12-landscape", 1f) { Timer() } }
-    @Test fun summary() { run(Workout("AMRAP", WorkoutType.AMRAP, listOf(Block.Amrap(12 * 60))), 200) { repeat(3) { ShadowSystemClock.advanceBy(Duration.ofSeconds(90)); TimerController.addRound() } }; TimerController.finishNow(); shot("13-summary", 1f) { Timer() } }
-    @Test fun progress() = shot("14-progress") { ProgressScreen(sets, null, {}, {}) }
-    @Test fun exercises() = shot("15-exercises") { ExercisesScreen(sets + set(day.date, 1, 40, 8, "D", "Stripe Press"), {}, {}) }
-    @Test fun done() = shot("16-done") {
-        SessionDoneScreen(week, day, listOf(HistoryEntry(startedAtEpochMs = 1_000, workout = timer("C"), workMs = 1_500_000, completed = true), HistoryEntry(startedAtEpochMs = 1_600_000, workout = timer("E"), workMs = 900_000, completed = true)),
-            sets, emptyList(), app.log, app.storage, app.health, {}, {})
+    @Test fun rest() {
+        TimerController.start(timer("C").copy(prepSeconds = 0), past + now.take(2)); go(32.0); TimerController.endSegment(); go(0.0)
+        show(1f) { Timer(past + now.take(3)) }
+        tap("rest", "+15"); pic("rest00")
+        for (i in 1..14) { go(0.5); if (i == 9) { TimerController.adjustRest(15_000); go(0.0) }; pic("rest%02d".format(i)) }
+        go(45.0); pic("rest-mid")
     }
-    @Test fun setup() = shot("17-setup-mix") { SetupScreen(Workout("Mix", WorkoutType.MIX, listOf(Block.Amrap(), Block.Rest(), Block.Intervals())), null, app.storage, { _, _ -> }, {}, {}) }
-    @Test fun setupTabata() = shot("18-setup-dialog", before = { rule.onNodeWithText("Work").performClick() }) { SetupScreen(Workout("Tabata", WorkoutType.TABATA, listOf(Block.Tabata())), null, app.storage, { _, _ -> }, {}, {}) }
-    @Test fun settings() = shot("19-settings") { SettingsScreen(app.storage, app.backups, app.log, app.health, {}) }
-    @Test fun settingsEnd() = shot("20-settings-end", before = { rule.onNodeWithText("Import backup").performScrollTo() }) { SettingsScreen(app.storage, app.backups, app.log, app.health, {}) }
-    @Test fun lists() { app.storage.savePreset(Preset(workout = Workout("Friday burner", WorkoutType.MIX, listOf(Block.Amrap(), Block.Rest(), Block.Tabata())))); shot("21-presets") { PresetsScreen(app.storage, {}, {}, {}) } }
-    @Test fun history() { app.storage.addHistory(HistoryEntry(startedAtEpochMs = 1_798_000_000_000, workout = Workout("AMRAP", WorkoutType.AMRAP, listOf(Block.Amrap())), workMs = 600_000, rounds = mapOf(0 to 5), completed = false)); shot("22-history") { HistoryScreen(app.storage, {}) } }
-    @Test fun edit() { run(timer("C"), 47, sets.dropLast(1)) { ShadowSystemClock.advanceBy(Duration.ofSeconds(30)); TimerController.endSegment() }; shot("23-edit", 1f, { rule.onAllNodesWithText("Edit")[0].performClick() }) { Timer() } }
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun restSmall() { run(timer("C"), 47, sets.dropLast(1)) { ShadowSystemClock.advanceBy(Duration.ofSeconds(30)); TimerController.endSegment() }; shot("24-rest-small", 1f) { Timer() } }
-    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun conditioningSmall() { run(timer("E"), 95); shot("25-conditioning-small", 1f) { Timer() } }
+    @Test fun con() {
+        TimerController.start(timer("E").copy(prepSeconds = 0)); go(66.0)
+        show(1f) { Timer(emptyList()) }
+        tap("con", "Set done, rest"); pic("con00")
+        for (i in 1..14) { go(0.5); pic("con%02d".format(i)) }
+    }
+    @Test fun amrap() {
+        TimerController.start(Workout("AMRAP", WorkoutType.AMRAP, listOf(Block.Amrap(12 * 60)), prepSeconds = 0))
+        repeat(4) { go(92.0); TimerController.addRound() }; go(41.0); show(1f) { Timer(emptyList()) }; pic("amrap")
+    }
+    @Test fun pro() { show { ProgressScreen(past + now, "Front Squat", {}, {}) }; pic("pro") }
+    @Test fun done() {
+        app.storage.updateSettings { it.copy(healthConnect = true) }
+        val history = listOf(
+            HistoryEntry(startedAtEpochMs = t0, workout = Workout("Warmup", WorkoutType.MIX, listOf(Block.Rest()), section = ref("B")), workMs = 480_000, completed = true),
+            HistoryEntry(startedAtEpochMs = t0 + 10 * 60_000, workout = timer("C"), workMs = 780_000, completed = true),
+            HistoryEntry(startedAtEpochMs = t0 + 25 * 60_000, workout = timer("D"), workMs = 600_000, completed = true),
+            HistoryEntry(startedAtEpochMs = t0 + 37 * 60_000, workout = timer("E"), workMs = 742_000, completed = true))
+        val times = listOf(178_000L, 185_000L, 199_000L).mapIndexed { i, ms -> RoundTime(ref("E"), 0, i + 1, ms) }
+        show { SessionDoneScreen(week, day, history, past + now + balance, times, app.log, app.storage, app.health, {}, {}) }
+        rule.mainClock.advanceTimeBy(1500); pic("done0")
+        rule.onNodeWithText("Copy").performScrollTo(); tap("done1", "Copy"); pic("done1")
+        rule.onNodeWithText("Copy").performClick(); pic("done2")
+    }
 }
