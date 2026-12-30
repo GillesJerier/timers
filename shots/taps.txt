@@ -1,0 +1,9 @@
+imp|Add to my week|576|2328
+con|Set done, rest|690|2316
+log|More Load|984|876
+log|Log set, start rest|576|2208
+ses0|Short|834|562
+ses1|Next block|576|2340
+done1|Copy|936|2028
+home|Open session|576|1382
+rest|+15|1014|2316
