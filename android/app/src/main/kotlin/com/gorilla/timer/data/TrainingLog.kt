@@ -105,6 +105,9 @@ class TrainingLog(context: Context) {
     val sets: StateFlow<List<LoggedSet>> = dao.sets().map { rows -> rows.map { it.toSet() } }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    val times: StateFlow<List<RoundTime>> = dao.times().map { rows -> rows.map { it.toTime() } }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
     fun save(sets: List<LoggedSet>, onError: () -> Unit) = change(onError) { dao.save(sets.map { it.toRow() }) }
 
     /** Removes what was logged for every exercise of this step. */
@@ -127,7 +130,7 @@ class TrainingLog(context: Context) {
     /** Straight from the database, so that a backup holds the set logged a moment ago. */
     suspend fun allSets(): List<LoggedSet> = dao.sets().first().map { it.toSet() }
 
-    suspend fun allTimes(): List<RoundTime> = dao.times().first().map { RoundTime(SectionRef(it.date, it.track, it.letter), it.block, it.round, it.ms) }
+    suspend fun allTimes(): List<RoundTime> = dao.times().first().map { it.toTime() }
 
     suspend fun replaceAll(sets: List<LoggedSet>, times: List<RoundTime>) = dao.replaceAll(sets.map { it.toRow() }, times.map { it.toRow() })
 
@@ -146,6 +149,8 @@ class TrainingLog(context: Context) {
         SetKey(SectionRef(date, track, letter), round, step, move), exercise, SetEntry(loadKg, amount, rpe),
         AmountUnit.entries.find { it.name == unit } ?: AmountUnit.REPS, loggedAt,
     )
+
+    private fun RoundTimeRow.toTime() = RoundTime(SectionRef(date, track, letter), block, round, ms)
 
     private fun LoggedSet.toRow() = LoggedSetRow(
         key.section.date, key.section.track, key.section.letter, key.round, key.step, key.move,

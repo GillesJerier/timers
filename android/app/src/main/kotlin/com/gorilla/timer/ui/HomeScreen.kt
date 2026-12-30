@@ -79,6 +79,8 @@ fun HomeScreen(
     onResume: () -> Unit,
     onPresets: () -> Unit,
     onHistory: () -> Unit,
+    /** Null until a set is logged. */
+    onProgress: (() -> Unit)?,
     onSettings: () -> Unit,
 ) {
     Scaffold(
@@ -113,6 +115,11 @@ fun HomeScreen(
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 WeekPanel(weeks, date, onDate, onImport, onSession)
+            }
+            if (onProgress != null) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    PillButton("Progress", onClick = onProgress, modifier = Modifier.fillMaxWidth())
+                }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text("QUICK TIMERS", style = PhaseLabelStyle, color = InkMuted, modifier = Modifier.padding(top = 4.dp))

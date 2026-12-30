@@ -33,6 +33,9 @@ sealed interface Screen {
     data object Presets : Screen
     data object History : Screen
     data object Settings : Screen
+    data class Progress(val exercise: String?) : Screen
+    data object Exercises : Screen
+    data class SessionDone(val week: ProgramWeek, val day: ProgramDay) : Screen
     data class Import(val pdf: Uri) : Screen
     data class Session(val week: ProgramWeek, val day: ProgramDay) : Screen
 }
@@ -94,6 +97,7 @@ fun GorillaTimerApp(storage: Storage, weeks: WeekStore, log: TrainingLog, backup
                 onResume = { go(Screen.Timer) },
                 onPresets = { go(Screen.Presets) },
                 onHistory = { go(Screen.History) },
+                onProgress = if (sets.isEmpty()) null else ({ go(Screen.Progress(null)) }),
                 onSettings = { go(Screen.Settings) },
             )
             is Screen.Setup -> SetupScreen(
@@ -120,6 +124,7 @@ fun GorillaTimerApp(storage: Storage, weeks: WeekStore, log: TrainingLog, backup
                         sets = sets,
                         log = log,
                         drafts = drafts,
+                        onProgress = { go(Screen.Progress(it)) },
                         onBack = ::back,
                         onDone = {
                             TimerController.reset()
@@ -157,10 +162,30 @@ fun GorillaTimerApp(storage: Storage, weeks: WeekStore, log: TrainingLog, backup
                 timerRunning = timerState?.snapshot?.finished == false,
                 onResume = { go(Screen.Timer) },
                 onStart = ::startWorkout,
+                onSummary = { go(Screen.SessionDone(screen.week, screen.day)) },
+                onBack = ::back,
+            )
+            is Screen.SessionDone -> SessionDoneScreen(
+                week = screen.week,
+                day = screen.day,
+                history = storage.history.collectAsStateWithLifecycle().value,
+                sets = sets,
+                times = log.times.collectAsStateWithLifecycle().value,
+                onProgress = { go(Screen.Progress(it)) },
+                onDone = { stack.removeAll { it != Screen.Home } },
+            )
+            is Screen.Progress -> ProgressScreen(sets = sets, exercise = screen.exercise, onChoose = { go(Screen.Exercises) }, onBack = ::back)
+            Screen.Exercises -> ExercisesScreen(
+                sets = sets,
+                onPick = { name ->
+                    back()
+                    // Takes the place of the exercise shown before, so that Back leaves Progress.
+                    if (stack.last() is Screen.Progress) stack[stack.lastIndex] = Screen.Progress(name) else go(Screen.Progress(name))
+                },
                 onBack = ::back,
             )
             Screen.History -> HistoryScreen(storage = storage, onBack = ::back)
-            Screen.Settings -> SettingsScreen(storage = storage, backups = backups, onBack = ::back)
+            Screen.Settings -> SettingsScreen(storage = storage, backups = backups, log = log, onBack = ::back)
         }
     }
 }

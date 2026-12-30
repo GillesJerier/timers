@@ -55,6 +55,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
 import com.gorilla.timer.data.Backup
 import com.gorilla.timer.data.Backups
+import com.gorilla.timer.data.TrainingLog
+import com.gorilla.timer.core.trainingCsv
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,7 +70,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(storage: Storage, backups: Backups, onBack: () -> Unit) {
+fun SettingsScreen(storage: Storage, backups: Backups, log: TrainingLog, onBack: () -> Unit) {
     val s by storage.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val player = remember { CuePlayer(context, storage) }
@@ -178,6 +180,22 @@ fun SettingsScreen(storage: Storage, backups: Backups, onBack: () -> Unit) {
                 enabled = !ignoring,
                 modifier = Modifier.padding(vertical = 8.dp),
             ) { Text(if (ignoring) "Battery optimisation already off" else "Turn off battery optimisation") }
+
+            Section("Training history")
+            val sets by log.sets.collectAsStateWithLifecycle()
+            val times by log.times.collectAsStateWithLifecycle()
+            val export = rememberCsvExport { trainingCsv(sets, times) }
+            Text(
+                if (sets.isEmpty() && times.isEmpty()) "Every set you log will be here, to export as CSV."
+                else "Every set and conditioning time, one per line, as CSV for Sheets.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = { export("gorilla-training-history-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.csv") },
+                enabled = sets.isNotEmpty() || times.isNotEmpty(),
+                modifier = Modifier.padding(vertical = 8.dp),
+            ) { Text("Export all history") }
 
             Section("Backup")
             AutoBackupSection(backups)

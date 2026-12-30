@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,7 +62,7 @@ typealias SetDrafts = SnapshotStateMap<SetKey, SetEntry>
 
 /** The set under way: its values, already filled in, and one button to log it and start the rest. */
 @Composable
-fun LogSet(state: TimerState, section: SectionRef, sets: List<LoggedSet>, log: TrainingLog, drafts: SetDrafts, modifier: Modifier = Modifier) {
+fun LogSet(state: TimerState, section: SectionRef, sets: List<LoggedSet>, log: TrainingLog, drafts: SetDrafts, onProgress: (String) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val seg = state.snapshot.segment
@@ -84,7 +85,7 @@ fun LogSet(state: TimerState, section: SectionRef, sets: List<LoggedSet>, log: T
             if (seg.totalRounds in 2..12) RoundDots(seg.totalRounds, seg.round - 1, GorillaOrange, Modifier.padding(top = 8.dp))
             Text("${seg.label} ${seg.round} / ${seg.totalRounds}".uppercase(), style = PhaseLabelStyle, color = Ink, modifier = Modifier.padding(top = 10.dp))
             Spacer(Modifier.height(16.dp))
-            SetFields(section, seg.round, seg.step, lines, sets, drafts)
+            SetFields(section, seg.round, seg.step, lines, sets, drafts, onProgress)
             LoggedList(section, seg, sets)
             Spacer(Modifier.height(12.dp))
         }
@@ -126,7 +127,7 @@ private fun android.content.Context.notSaved() =
     Toast.makeText(this, "This set couldn't be saved. Is the storage full?", Toast.LENGTH_LONG).show()
 
 @Composable
-private fun SetFields(section: SectionRef, round: Int, step: Int, lines: List<GuideLine>, sets: List<LoggedSet>, drafts: SetDrafts) {
+private fun SetFields(section: SectionRef, round: Int, step: Int, lines: List<GuideLine>, sets: List<LoggedSet>, drafts: SetDrafts, onProgress: ((String) -> Unit)? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         lines.forEachIndexed { move, line ->
             val target = line.target
@@ -147,6 +148,9 @@ private fun SetFields(section: SectionRef, round: Int, step: Int, lines: List<Gu
                         "Last time: " + last.joinToString(", ") { it.entry.copy(rpe = null).text(it.unit) },
                         style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(top = 4.dp),
                     )
+                    if (onProgress != null) {
+                        TextButton(onClick = { onProgress(line.name) }, contentPadding = PaddingValues(0.dp)) { Text("See progress") }
+                    }
                 }
                 if (target != null) {
                     Spacer(Modifier.height(8.dp))
