@@ -200,6 +200,18 @@ fun SettingsScreen(storage: Storage, backups: Backups, log: TrainingLog, health:
 
             Section("Sharing")
             HealthConnectSwitch(storage, health) { "Send each finished session" }
+            Text("Conditioning values", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
+            Text(
+                "The program gives two, like 15/12 cal: the one to share with Health Connect and Strava",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            SegmentedControl(
+                options = listOf("Men", "Women"),
+                selected = if (s.womenValues) 1 else 0,
+                onSelect = { i -> storage.updateSettings { it.copy(womenValues = i == 1) } },
+                modifier = Modifier.padding(vertical = 6.dp),
+            )
 
             Section("Backup")
             AutoBackupSection(backups)

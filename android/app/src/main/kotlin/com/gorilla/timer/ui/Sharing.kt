@@ -27,7 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.gorilla.timer.core.SessionTimeline
+import com.gorilla.timer.core.SharedSession
 import com.gorilla.timer.data.HealthConnect
 import com.gorilla.timer.data.Storage
 
@@ -61,14 +61,15 @@ fun HealthConnectSwitch(storage: Storage, health: HealthConnect, description: (o
 
 /** At the end of a session: Health Connect, and the text to paste in Strava. */
 @Composable
-fun ShareSession(storage: Storage, health: HealthConnect, id: String, title: String, notes: String, text: String, session: SessionTimeline?) {
+fun ShareSession(storage: Storage, health: HealthConnect, id: String, title: String, session: SharedSession?) {
+    val text = session?.text.orEmpty()
     val context = LocalContext.current
     val wanted = storage.settings.collectAsStateWithLifecycle().value.healthConnect
     var sent by remember { mutableStateOf<Boolean?>(null) }
     // Sent again when a set was corrected meanwhile: the new one takes the place of the old.
-    LaunchedEffect(wanted, session, notes) {
+    LaunchedEffect(wanted, session) {
         sent = null
-        if (wanted && health.isAllowed && session != null) sent = health.send(id, title, notes, session)
+        if (wanted && health.isAllowed && session != null) sent = health.send(id, title, session)
     }
     Column(Modifier.fillMaxWidth()) {
         HealthConnectSwitch(storage, health) { on ->

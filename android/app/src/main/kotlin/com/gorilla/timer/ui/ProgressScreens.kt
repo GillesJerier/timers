@@ -61,24 +61,26 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gorilla.timer.core.ConditioningRun
 import com.gorilla.timer.core.ExerciseProgress
 import com.gorilla.timer.core.LoggedSet
 import com.gorilla.timer.core.ProgramDay
 import com.gorilla.timer.core.ProgramWeek
 import com.gorilla.timer.core.ProgressCurve
 import com.gorilla.timer.core.RoundTime
+import com.gorilla.timer.core.SectionContent
 import com.gorilla.timer.core.byExercise
 import com.gorilla.timer.core.curve
 import com.gorilla.timer.core.exerciseKey
 import com.gorilla.timer.core.formatClock
+import com.gorilla.timer.core.parse
 import com.gorilla.timer.core.search
-import com.gorilla.timer.core.sessionNotes
 import com.gorilla.timer.core.sessionSummary
-import com.gorilla.timer.core.sessionTimeline
+import com.gorilla.timer.core.sharedSession
 import com.gorilla.timer.core.text
 import com.gorilla.timer.core.title
 import com.gorilla.timer.core.trainingCsv
-import com.gorilla.timer.core.workoutText
 import com.gorilla.timer.data.HealthConnect
 import com.gorilla.timer.data.HistoryEntry
 import com.gorilla.timer.data.Storage
@@ -307,8 +309,17 @@ fun SessionDoneScreen(
 ) {
     val summary = remember(sets, times, day) { sessionSummary(day.date, week.track, sets, times) }
     val blocks = remember(history, day) { history.filter { it.workout.section?.date == day.date && it.workout.section?.track == week.track } }
-    val session = remember(blocks, sets) {
-        sessionTimeline(day.date, week.track, sets, blocks.minOfOrNull { it.startedAtEpochMs }, blocks.maxOfOrNull { it.startedAtEpochMs + it.workMs })
+    val women = storage.settings.collectAsStateWithLifecycle().value.womenValues
+    val session = remember(blocks, sets, times, women) {
+        val runs = day.sections.filter { it.parse().content is SectionContent.Conditioning }.mapNotNull { section ->
+            // A block started twice counts once, as it was done last.
+            val run = blocks.filter { it.workout.section?.letter == section.letter }.maxByOrNull { it.startedAtEpochMs } ?: return@mapNotNull null
+            ConditioningRun(section, run.workout.blocks, run.startedAtEpochMs, run.workMs, run.completed, times.filter { it.section == run.workout.section })
+        }
+        sharedSession(
+            day.date, week.track, sets, runs, women,
+            blocks.minOfOrNull { it.startedAtEpochMs }, blocks.maxOfOrNull { it.startedAtEpochMs + it.workMs },
+        )
     }
     val total = remember(blocks) {
         if (blocks.isEmpty()) null else {
@@ -360,8 +371,6 @@ fun SessionDoneScreen(
                 storage, health,
                 id = "gorilla-${week.track}-${day.date}",
                 title = "${day.title} · Week ${week.week} Day ${day.day}",
-                notes = remember(sets, times, day) { sessionNotes(day.date, week.track, sets, times) },
-                text = remember(sets, day) { workoutText(day.date, week.track, sets) },
                 session = session,
             )
             Spacer(Modifier.height(16.dp))

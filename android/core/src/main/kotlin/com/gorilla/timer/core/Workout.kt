@@ -2,6 +2,7 @@ package com.gorilla.timer.core
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 /** The workout formats offered on the home screen. */
 enum class WorkoutType { FOR_TIME, AMRAP, EMOM, TABATA, CUSTOM, MIX }
@@ -80,6 +81,9 @@ data class GuideLine(
     val detail: String = "",
     /** What the program asks for, in the blocks whose sets are logged. */
     val target: Target? = null,
+    /** The exercise itself, in conditioning blocks, to share what was done. Never stored. */
+    @Transient
+    val move: Move? = null,
 )
 
 /**

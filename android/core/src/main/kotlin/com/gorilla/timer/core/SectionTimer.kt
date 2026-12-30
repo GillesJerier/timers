@@ -1,7 +1,5 @@
 package com.gorilla.timer.core
 
-import kotlin.math.roundToInt
-
 /**
  * The timer of a block of the program, ready to start, with what to do in each phase. Null when the
  * block has nothing to time (notes, warmup, stretches) or holds lines the parser didn't understand:
@@ -95,7 +93,7 @@ private fun setsOf(moves: List<Move>, lastRest: Span?, rounds: Int, unit: String
         }
     }
     if (rounds < 1 || rests.none { it > 0 }) return null
-    return TimedBlock(Block.Sets(rounds, rests, unit, timed), BlockGuide(steps.map { s -> s.map { m -> if (timed) m.line() else m.line().copy(target = m.target()) } }))
+    return TimedBlock(Block.Sets(rounds, rests, unit, timed), BlockGuide(steps.map { s -> s.map { m -> if (timed) m.line() else m.line().copy(target = m.target(), move = null) } }))
 }
 
 private fun SectionContent.Conditioning.toBlocks(chosen: Int?): List<TimedBlock>? {
@@ -147,7 +145,7 @@ private fun ConditioningPart.schemeRound(reps: Int, last: Boolean): List<GuideLi
     moves.map { m ->
         val line = m.line(withRest = true)
         // "15-12-9 Cal Bike": the scheme counts the calories.
-        line.copy(amount = "$reps", detail = listOf(line.amount, line.detail).filter { it.isNotEmpty() }.joinToString(" · "))
+        line.copy(amount = "$reps", move = m.copy(reps = Span(reps)), detail = listOf(line.amount, line.detail).filter { it.isNotEmpty() }.joinToString(" · "))
     } + listOfNotNull(
         betweenRounds?.takeIf { !last }?.line()?.let { it.copy(detail = listOf("between rounds", it.detail).filter(String::isNotEmpty).joinToString(" · ")) },
     )
@@ -166,14 +164,7 @@ private fun ConditioningPart.roundChoices(): List<Int> = when (format) {
 
 private fun Span?.choices(): List<Int> = this?.let { (it.min..it.max).toList() }.orEmpty()
 
-/** "50 / 35 lb" also in kilos, since the plates are. */
-private const val KG_PER_LB = 0.45359237
-
-private fun Pair2.text(factor: Double = 1.0): String {
-    val m = (male * factor).roundToInt()
-    val f = (female * factor).roundToInt()
-    return if (m == f) "$m" else "$m/$f"
-}
+private fun Pair2.text(): String = if (male == female) "$male" else "$male/$female"
 
 internal fun Move.line(withRest: Boolean = false): GuideLine {
     val amount = when {
@@ -193,9 +184,9 @@ internal fun Move.line(withRest: Boolean = false): GuideLine {
         meters?.let { "$it m" }?.takeIf { it != amount },
         holdSeconds?.let { "hold $it s" },
         tempo,
-        loadLb?.let { "${it.text()} lb (${it.text(KG_PER_LB)} kg)" },
+        loadLb?.kilos(),
         alternative?.let { a -> a.line().let { "or ${it.amount} ${it.name}".replace("  ", " ") } },
         restSeconds?.takeIf { withRest && it.max > 0 }?.let { "then rest ${it.clock()}" },
     )
-    return GuideLine(amount, name, detail.joinToString(" · "))
+    return GuideLine(amount, inKilos(name), detail.joinToString(" · "), move = this)
 }

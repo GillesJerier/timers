@@ -1,66 +1,175 @@
 package com.gorilla.timer.core
 
-private fun List<LoggedSet>.ofDay(date: String, track: String) =
-    filter { it.key.section.date == date && it.key.section.track == track }
-        .sortedWith(compareBy({ it.key.section.letter }, { it.key.round }, { it.key.step }, { it.key.move }))
+import kotlin.math.roundToInt
+
+enum class ShareUnit { REPS, SECONDS, METERS, CALORIES }
+
+/** One set as other apps get it. [set] counts the sets of this exercise in the session, from 1. */
+data class SharedSet(
+    val exercise: String,
+    val amount: Int?,
+    val unit: ShareUnit = ShareUnit.REPS,
+    val loadKg: Double? = null,
+    val rpe: Int? = null,
+    val set: Int = 1,
+)
+
+/** One set placed in time. Health Connect wants a start and an end for each. */
+data class TimedSet(val set: SharedSet, val startMs: Long, val endMs: Long)
+
+/** A conditioning block that was done: what the program asked for, and how far it went. */
+data class ConditioningRun(
+    val section: ProgramSection,
+    /** The timer that ran, with the number of rounds chosen. */
+    val blocks: List<Block>,
+    val startMs: Long,
+    val workMs: Long,
+    val completed: Boolean,
+    /** Rounds counted or timed, by part. */
+    val times: List<RoundTime>,
+)
+
+/** A training day as other apps get it. */
+data class SharedSession(
+    /** What Strava's text import reads: "3x10 Zebra Press 60kg", one line for each run of equal sets. */
+    val text: String,
+    /** The same, with the conditioning times. */
+    val notes: String,
+    val startMs: Long,
+    val endMs: Long,
+    val sets: List<TimedSet>,
+)
 
 private val PARENTHESES = Regex("""\s*\([^)]*\)""")
+private const val METERS_PER_FOOT = 0.3048
+
+/** "Weighted Hoof Tuck (35/20) or Hoof Tuck" → "Weighted Hoof Tuck": the first choice of the program. */
+private fun cleanName(name: String) = name.replace(PARENTHESES, "").substringBefore(" or ").trim()
 
 /**
- * The sets of a day as Strava's text import reads them: "3x10 Zebra Press 60kg", one line for each
- * run of equal sets. Only what was logged: nothing is taken from the plan.
+ * The program gives two values, for men and women: [women] tells which one was done. For a range of
+ * reps, the lower end: the app doesn't know how many were done.
  */
-fun workoutText(date: String, track: String, sets: List<LoggedSet>): String =
-    sets.ofDay(date, track).groupBy { exerciseKey(it.exercise) }.values.flatMap { same ->
-        val runs = mutableListOf<MutableList<LoggedSet>>()
+private fun Move.shared(women: Boolean): SharedSet {
+    fun Pair2.mine() = if (women) female else male
+    // "20-16-12" of "Cal Bike" counts calories.
+    val calories = calories?.mine() ?: reps?.min?.takeIf { name.startsWith("Cal ", ignoreCase = true) }
+    val (amount, unit) = when {
+        calories != null -> calories to ShareUnit.CALORIES
+        reps != null -> reps.min to ShareUnit.REPS
+        seconds != null -> seconds.min to ShareUnit.SECONDS
+        meters != null -> meters.min to ShareUnit.METERS
+        feet != null -> (feet * METERS_PER_FOOT).roundToInt() to ShareUnit.METERS
+        else -> null to ShareUnit.REPS
+    }
+    val plain = cleanName(name).let { if (it.startsWith("Cal ", ignoreCase = true)) it.drop(4) else it }
+    return SharedSet(plain, amount, unit, loadLb?.let { kilos(it.mine()) })
+}
+
+/** What was done in each round, in order. Rounds of an AMRAP that weren't counted are unknown, so left out. */
+fun ConditioningRun.rounds(women: Boolean): List<List<SharedSet>> {
+    val guide = section.timer()?.guide ?: return emptyList()
+    return blocks.flatMapIndexed { index, block ->
+        val steps = guide.getOrNull(index)?.steps.orEmpty()
+        val counted = times.count { it.block == index }
+        fun step(i: Int) = steps[i].mapNotNull { it.move?.shared(women) }
+        if (steps.isEmpty()) return@flatMapIndexed emptyList()
+        when (block) {
+            is Block.Sets -> (0 until counted).map { r -> block.restSeconds.indices.flatMap { s -> step((r * block.restSeconds.size + s) % steps.size) } }
+            is Block.ForTime -> {
+                // Without a known number of rounds, finishing means everything was done once.
+                val n = if (block.rounds == 0) counted.coerceAtLeast(1) else counted
+                (0 until n).map { step(it.coerceAtMost(steps.lastIndex)) }
+            }
+            is Block.Amrap -> (0 until counted).map { step(it.coerceAtMost(steps.lastIndex)) }
+            is Block.Emom -> {
+                val n = if (completed) block.rounds else (workMs / (block.intervalSeconds * 1000L)).toInt().coerceAtMost(block.rounds)
+                (0 until n).map { step(it % steps.size) }
+            }
+            else -> emptyList()
+        }
+    }
+}
+
+private fun LoggedSet.shared() = SharedSet(
+    cleanName(exercise), entry.amount,
+    when (unit) {
+        AmountUnit.REPS -> ShareUnit.REPS
+        AmountUnit.SECONDS -> ShareUnit.SECONDS
+        AmountUnit.METERS -> ShareUnit.METERS
+    },
+    entry.loadKg?.toDouble(), entry.rpe,
+)
+
+/** Sets ending together at [endMs], and the time they are thought to take. */
+private class Chunk(val letter: String, val endMs: Long, val estimatedMs: Long, val sets: List<SharedSet>)
+
+/**
+ * Puts a day together from its logged sets and its conditioning. [startMs] and [endMs] are the bounds
+ * of its timers; the session grows if a set falls out of them. Null when nothing at all was done.
+ *
+ * A logged set ends when it was logged, and conditioning rounds share the time of their block. Starts
+ * aren't measured: they are estimated, and never overlap the set before.
+ */
+fun sharedSession(
+    date: String, track: String, logged: List<LoggedSet>, runs: List<ConditioningRun>, women: Boolean, startMs: Long?, endMs: Long?,
+): SharedSession? {
+    val lifted = logged.filter { it.key.section.date == date && it.key.section.track == track }
+        .sortedWith(compareBy({ it.key.section.letter }, { it.key.round }, { it.key.step }, { it.key.move }))
+        // Exercises done back to back are logged together.
+        .groupBy { it.key.section.letter to it.loggedAtEpochMs }
+        .map { (key, sets) -> Chunk(key.first, key.second, sets.sumOf { it.estimatedMs() }, sets.map { it.shared() }) }
+    val conditioning = runs.flatMap { run ->
+        val rounds = run.rounds(women).filter { it.isNotEmpty() }
+        val each = if (rounds.isEmpty()) 0 else run.workMs / rounds.size
+        rounds.mapIndexed { i, sets -> Chunk(run.section.letter, run.startMs + (i + 1) * each, each, sets) }
+    }
+    val seen = mutableMapOf<String, Int>()
+    val chunks = (lifted + conditioning).sortedWith(compareBy({ it.letter }, { it.endMs })).map { c ->
+        Chunk(c.letter, c.endMs, c.estimatedMs, c.sets.map { s ->
+            val n = (seen[exerciseKey(s.exercise)] ?: 0) + 1
+            seen[exerciseKey(s.exercise)] = n
+            s.copy(set = n)
+        })
+    }
+
+    val placed = mutableListOf<TimedSet>()
+    var free = Long.MIN_VALUE
+    for (c in chunks.sortedBy { it.endMs }) {
+        val start = maxOf(free, c.endMs - c.estimatedMs)
+        val share = (c.endMs - start) / c.sets.size
+        if (share > 0) c.sets.forEachIndexed { i, s -> placed += TimedSet(s, start + i * share, start + (i + 1) * share) }
+        free = maxOf(free, c.endMs)
+    }
+    val from = listOfNotNull(startMs, placed.firstOrNull()?.startMs).minOrNull() ?: return null
+    val to = listOfNotNull(endMs, placed.lastOrNull()?.endMs).maxOrNull() ?: return null
+    if (to <= from) return null
+
+    val text = shareText(chunks.flatMap { it.sets })
+    val times = runs.flatMap { it.times }.sortedWith(compareBy({ it.section.letter }, { it.block }, { it.round }))
+    val clock = if (times.isEmpty()) "" else "Conditioning: " + times.joinToString(", ") { formatClock(it.ms) }
+    return SharedSession(text, listOf(text, clock).filter { it.isNotEmpty() }.joinToString("\n"), from, to, placed)
+}
+
+private fun shareText(sets: List<SharedSet>): String =
+    sets.groupBy { exerciseKey(it.exercise) }.values.flatMap { same ->
+        val runs = mutableListOf<MutableList<SharedSet>>()
         for (s in same) {
             val last = runs.lastOrNull()?.last()
-            if (last != null && last.unit == s.unit && last.entry.copy(rpe = null) == s.entry.copy(rpe = null)) runs.last() += s else runs += mutableListOf(s)
+            if (last != null && last.unit == s.unit && last.amount == s.amount && last.loadKg == s.loadKg) runs.last() += s else runs += mutableListOf(s)
         }
         runs.map { run ->
             val s = run.first()
             val unit = when (s.unit) {
-                AmountUnit.REPS -> ""
-                AmountUnit.SECONDS -> " sec"
-                AmountUnit.METERS -> " m"
+                ShareUnit.REPS -> ""
+                ShareUnit.SECONDS -> " sec"
+                ShareUnit.METERS -> " m"
+                ShareUnit.CALORIES -> " cal"
             }
-            val count = s.entry.amount?.let { "${run.size}x$it$unit" } ?: "${run.size} ${if (run.size == 1) "set" else "sets"}"
-            listOfNotNull(count, s.exercise.replace(PARENTHESES, ""), s.entry.loadKg?.let { "${it}kg" }).joinToString(" ")
+            val count = s.amount?.let { "${run.size}x$it$unit" } ?: "${run.size} ${if (run.size == 1) "set" else "sets"}"
+            listOfNotNull(count, s.exercise, s.loadKg?.let { "${kiloText(it)}kg" }).joinToString(" ")
         }
     }.joinToString("\n")
-
-/** The same, with the conditioning times, to go along with the session in Health Connect. */
-fun sessionNotes(date: String, track: String, sets: List<LoggedSet>, times: List<RoundTime>): String {
-    val rounds = times.filter { it.section.date == date && it.section.track == track }.sortedWith(compareBy({ it.section.letter }, { it.block }, { it.round }))
-    val conditioning = if (rounds.isEmpty()) "" else "Conditioning: " + rounds.joinToString(", ") { formatClock(it.ms) }
-    return listOf(workoutText(date, track, sets), conditioning).filter { it.isNotEmpty() }.joinToString("\n")
-}
-
-/** One set placed in time. Health Connect wants a start and an end for each. */
-data class TimedSet(val set: LoggedSet, val startMs: Long, val endMs: Long)
-
-data class SessionTimeline(val startMs: Long, val endMs: Long, val sets: List<TimedSet>)
-
-/**
- * Places the sets of a day between [startMs] and [endMs], the bounds of its timers. A set ends when
- * it was logged; its start isn't measured, so it is estimated from the reps, and never overlaps the
- * set before. The session grows if a set falls out of it. Null when nothing at all was done.
- */
-fun sessionTimeline(date: String, track: String, sets: List<LoggedSet>, startMs: Long?, endMs: Long?): SessionTimeline? {
-    // Exercises done back to back are logged together.
-    val groups = sets.ofDay(date, track).groupBy { it.loggedAtEpochMs }.toSortedMap()
-    val placed = mutableListOf<TimedSet>()
-    var free = Long.MIN_VALUE
-    for ((end, together) in groups) {
-        val start = maxOf(free, end - together.sumOf { it.estimatedMs() })
-        val share = (end - start) / together.size
-        if (share > 0) together.forEachIndexed { i, s -> placed += TimedSet(s, start + i * share, start + (i + 1) * share) }
-        free = end
-    }
-    val from = listOfNotNull(startMs, placed.firstOrNull()?.startMs).minOrNull() ?: return null
-    val to = listOfNotNull(endMs, placed.lastOrNull()?.endMs).maxOrNull() ?: return null
-    return if (to > from) SessionTimeline(from, to, placed) else null
-}
 
 private fun LoggedSet.estimatedMs(): Long {
     val amount = (entry.amount ?: 10).coerceAtLeast(1)
@@ -70,15 +179,15 @@ private fun LoggedSet.estimatedMs(): Long {
     }
 }
 
-/** The movements Health Connect knows, among those met in strength work. */
+/** The movements Health Connect knows, among those met in strength work and conditioning. */
 enum class Movement {
-    ARM_CURL, BALL_SLAM, BENCH_PRESS, BURPEE, DEADLIFT, DUMBBELL_FRONT_RAISE, DUMBBELL_LATERAL_RAISE, DUMBBELL_ROW,
-    FRONT_RAISE, HIP_THRUST, KETTLEBELL_SWING, LATERAL_RAISE, LEG_CURL, LEG_RAISE, LUNGE, PLANK, PULL_UP, SHOULDER_PRESS,
-    SIT_UP, SQUAT, TRICEPS_EXTENSION, WEIGHTLIFTING, OTHER,
+    ARM_CURL, BALL_SLAM, BENCH_PRESS, BIKE, BURPEE, DEADLIFT, DUMBBELL_FRONT_RAISE, DUMBBELL_LATERAL_RAISE, DUMBBELL_ROW,
+    FRONT_RAISE, HIP_THRUST, JUMP_ROPE, KETTLEBELL_SWING, LATERAL_RAISE, LEG_CURL, LEG_RAISE, LUNGE, PLANK, PULL_UP,
+    ROWING_MACHINE, RUNNING, SHOULDER_PRESS, SIT_UP, SQUAT, TRICEPS_EXTENSION, WEIGHTLIFTING, OTHER,
 }
 
 /** The closest movement; the exact name goes in the notes. */
-fun LoggedSet.movement(): Movement {
+fun SharedSet.movement(): Movement {
     val key = exerciseKey(exercise)
     val words = key.split(' ', '-')
     val dumbbell = "dumbbell" in words
@@ -97,14 +206,18 @@ fun LoggedSet.movement(): Movement {
         has("strict press", "push press", "shoulder press", "overhead press", "bradford press") -> Movement.SHOULDER_PRESS
         has("lateral raise") -> if (dumbbell) Movement.DUMBBELL_LATERAL_RAISE else Movement.LATERAL_RAISE
         has("front raise") -> if (dumbbell) Movement.DUMBBELL_FRONT_RAISE else Movement.FRONT_RAISE
-        has("leg raise", "knee raise", "leg lower") -> Movement.LEG_RAISE
+        has("leg raise", "knee raise", "knee tuck", "leg lower") -> Movement.LEG_RAISE
         has("leg curl", "hamstring curl") -> Movement.LEG_CURL
         "curl" in words -> Movement.ARM_CURL
         has("skullcrusher", "tricep extension", "triceps extension") -> Movement.TRICEPS_EXTENSION
         has("swing") && "kettlebell" in words -> Movement.KETTLEBELL_SWING
         has("slam") -> Movement.BALL_SLAM
+        has("double under", "single under", "jump rope") -> Movement.JUMP_ROPE
+        "bike" in words -> Movement.BIKE
+        "run" in words -> Movement.RUNNING
+        "row" in words && (unit == ShareUnit.CALORIES || key == "row") -> Movement.ROWING_MACHINE
         "row" in words && dumbbell -> Movement.DUMBBELL_ROW
-        entry.loadKg != null -> Movement.WEIGHTLIFTING
+        loadKg != null -> Movement.WEIGHTLIFTING
         else -> Movement.OTHER
     }
 }

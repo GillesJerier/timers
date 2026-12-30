@@ -12,32 +12,87 @@ class ShareTest {
     private val track = "Zoo Condition 3x"
 
     private fun set(
-        round: Int, kg: Int?, amount: Int?, name: String = "Zebra Press", at: Long = 0, letter: String = "C",
+        round: Int, kg: Int?, amount: Int?, name: String = "Zebra Press", at: Long = round * 100_000L, letter: String = "C",
         move: Int = 0, unit: AmountUnit = AmountUnit.REPS, date: String = day, rpe: Int? = null,
     ) = LoggedSet(SetKey(SectionRef(date, track, letter), round, 0, move), name, SetEntry(kg, amount, rpe), unit, at)
+
+    /** Runs the block's own timer, with [counted] rounds timed in each part. */
+    private fun run(vararg lines: String, counted: List<Int> = emptyList(), completed: Boolean = true, workMs: Long = 600_000, rounds: Int? = null): ConditioningRun {
+        val section = ProgramSection("E", "Zebra Conditioning", lines = lines.toList())
+        val times = counted.flatMapIndexed { b, n -> (1..n).map { RoundTime(SectionRef(day, track, "E"), b, it, 60_000) } }
+        return ConditioningRun(section, assertNotNull(section.timer(rounds)).blocks, 1_000_000, workMs, completed, times)
+    }
+
+    private fun session(logged: List<LoggedSet>, vararg runs: ConditioningRun, women: Boolean = false, from: Long? = null, to: Long? = null) =
+        sharedSession(day, track, logged, runs.toList(), women, from, to)
+
+    private fun text(vararg runs: ConditioningRun, women: Boolean = false) = session(emptyList(), *runs, women = women)?.text
+
+    @Test
+    fun poundsBecomeHalfKilos() {
+        assertEquals(listOf(22.5, 16.0, 24.0, 9.0), listOf(50, 35, 53, 20).map(::kilos))
+        assertEquals("5 Zebra Thruster 22.5/16 kg", inKilos("5 Zebra Thruster 50/35"))
+        assertEquals("Hoof Tuck (16/9 kg) (Male/Female) or Tail Tuck", inKilos("Hoof Tuck (35/20) (Male/Female) or Tail Tuck"))
+        assertEquals("12 Hoof Press @ 24/16 kg (Male/Female)", inKilos("12 Hoof Press @ 53/35# (Male/Female)"))
+        assertEquals("40m Hoof Carry (32/24 kg or 24/16 kg) (switch)", inKilos("40m Hoof Carry (70#/53# or 53#/35#) (switch)"))
+        assertEquals("Hoof Lunge (22.5/16 kg Male/Female, scale 16/11.5 kg)", inKilos("Hoof Lunge (50/35 Male/Female, scale 35/25)"))
+        for (same in listOf("15/12 Cal Bike (Male/Female)", "Row 18/16 Calories (Male/Female)", "12/10 Pull Up", "60 Box Jump 24/20\"", "10 (5/side) Lunge", "1 1/4 Squat")) {
+            assertEquals(same, inKilos(same))
+        }
+    }
 
     @Test
     fun equalSetsMakeOneLine() {
         val sets = listOf(
             set(1, 60, 10, rpe = 7), set(2, 60, 10, rpe = 8), set(3, 62, 10), set(4, 60, 17),
-            set(1, 20, 12, "Dumbbell (DB) Hoof Row", letter = "D"), set(1, null, 40, "Tail Hold", letter = "D", move = 1, unit = AmountUnit.SECONDS),
-            set(2, 20, 12, "DB Hoof Row", letter = "D"), set(2, null, 40, "Tail Hold", letter = "D", move = 1, unit = AmountUnit.SECONDS),
-            set(1, 24, 30, "Savanna Carry", letter = "E", unit = AmountUnit.METERS),
+            set(5, 20, 12, "Dumbbell (DB) Hoof Row", letter = "D"), set(5, null, 40, "Tail Hold", letter = "D", move = 1, unit = AmountUnit.SECONDS),
+            set(6, 20, 12, "DB Hoof Row", letter = "D"), set(6, null, 40, "Tail Hold", letter = "D", move = 1, unit = AmountUnit.SECONDS),
             set(1, 99, 1, date = "2026-07-06"),
         )
         assertEquals(
-            "2x10 Zebra Press 60kg\n1x10 Zebra Press 62kg\n1x17 Zebra Press 60kg\n2x12 Dumbbell Hoof Row 20kg\n2x40 sec Tail Hold\n1x30 m Savanna Carry 24kg",
-            workoutText(day, track, sets),
+            "2x10 Zebra Press 60kg\n1x10 Zebra Press 62kg\n1x17 Zebra Press 60kg\n2x12 Dumbbell Hoof Row 20kg\n2x40 sec Tail Hold",
+            session(sets)?.text,
         )
-        assertEquals("", workoutText("2026-01-01", track, sets))
     }
 
     @Test
-    fun notesAddTheConditioningTimes() {
-        val e = SectionRef(day, track, "E")
-        val times = listOf(RoundTime(e, 0, 2, 160_000), RoundTime(e, 0, 1, 156_000), RoundTime(e.copy(date = "2026-07-06"), 0, 1, 1))
-        assertEquals("1x10 Zebra Press 60kg\nConditioning: 2:36, 2:40", sessionNotes(day, track, listOf(set(1, 60, 10)), times))
-        assertEquals("Conditioning: 2:36, 2:40", sessionNotes(day, track, emptyList(), times))
+    fun conditioningSetsGoWithTheirLoads() {
+        val lines = arrayOf("3 Sets", "15/12 Cal Bike (Male/Female)", "5 DB Gallop 50/35", "24 Double Unders or 36 Single Unders", "-rest 90 seconds between sets-")
+        assertEquals("3x15 cal Bike\n3x5 DB Gallop 22.5kg\n3x24 Double Unders", text(run(*lines, counted = listOf(3))))
+        assertEquals("2x12 cal Bike\n2x5 DB Gallop 16kg\n2x24 Double Unders", text(run(*lines, counted = listOf(2)), women = true))
+    }
+
+    @Test
+    fun forTimeAndLadders() {
+        assertEquals(
+            "1x15 cal Bike\n1x12 cal Bike\n1x9 cal Bike\n1x15 Hoof Row\n1x12 Hoof Row\n1x9 Hoof Row",
+            text(run("For Time:", "15-12-9", "Cal Bike", "Hoof Row @21X1 Tempo", counted = listOf(3))),
+        )
+        assertEquals("5x6 Stripe Dip", text(run("5 rounds for time:", "6-10 Stripe Dip", counted = listOf(5))))
+        val ladder = arrayOf("7 min running clock", "2-4-6-8... (add 2 reps per round)", "Tail Tuck (35/20) or Hoof Tuck")
+        assertEquals("1x2 Tail Tuck\n1x4 Tail Tuck\n1x6 Tail Tuck", text(run(*ladder, counted = listOf(3))))
+        // Rounds not counted: nothing is made up.
+        assertEquals(emptyList(), run(*ladder).rounds(women = false))
+    }
+
+    @Test
+    fun emomStopsWhereItWasStopped() {
+        val lines = arrayOf("EMOM x 15-18 min", "1st - 8-10 Hoof Clean", "2nd - 40 sec Zebra Plank", "3rd - 5 Zoo Run")
+        assertEquals("5x8 Hoof Clean\n5x40 sec Zebra Plank\n5x5 Zoo Run", text(run(*lines, rounds = 15)))
+        assertEquals("2x8 Hoof Clean\n1x40 sec Zebra Plank\n1x5 Zoo Run", text(run(*lines, completed = false, workMs = 250_000)))
+    }
+
+    @Test
+    fun aDayHasItsLiftsThenItsConditioning() {
+        val e = run("3 Sets", "5 DB Gallop 50/35", "-rest 90 seconds between sets-", counted = listOf(3), workMs = 300_000)
+        val s = assertNotNull(session(listOf(set(1, 60, 10), set(2, 60, 10)), e, from = 50_000, to = 1_300_000))
+        assertEquals("2x10 Zebra Press 60kg\n3x5 DB Gallop 22.5kg", s.text)
+        assertEquals("${s.text}\nConditioning: 1:00, 1:00, 1:00", s.notes)
+        assertEquals(listOf(1, 2, 1, 2, 3), s.sets.map { it.set.set })
+        assertEquals(50_000L to 1_300_000L, s.startMs to s.endMs)
+        assertEquals(listOf(1_000_000L, 1_100_000L, 1_200_000L), s.sets.drop(2).map { it.startMs })
+        s.sets.zipWithNext { a, b -> assertTrue(a.endMs <= b.startMs) }
+        assertTrue(s.sets.all { it.startMs < it.endMs && it.startMs >= s.startMs && it.endMs <= s.endMs })
     }
 
     @Test
@@ -48,35 +103,34 @@ class ShareTest {
             set(3, 60, 10, at = t + 170_000), // corrected quickly: less time than ten reps take
             set(1, 20, 5, "Hoof Row", at = t + 400_000, letter = "D"), set(1, 20, 5, "Tail Tuck", at = t + 400_000, letter = "D", move = 1),
         )
-        val line = assertNotNull(sessionTimeline(day, track, sets, t - 60_000, t + 500_000))
-        assertEquals(t - 60_000 to t + 500_000, line.startMs to line.endMs)
+        val line = assertNotNull(session(sets, from = t - 60_000, to = t + 500_000))
         assertEquals(t - 40_000 to t, line.sets[0].startMs to line.sets[0].endMs)
         assertEquals(t + 160_000 to t + 170_000, line.sets[2].startMs to line.sets[2].endMs)
         assertEquals(listOf(t + 360_000 to t + 380_000, t + 380_000 to t + 400_000), line.sets.drop(3).map { it.startMs to it.endMs })
-        line.sets.zipWithNext { a, b -> assertTrue(a.endMs <= b.startMs) }
-        assertTrue(line.sets.all { it.startMs < it.endMs && it.startMs >= line.startMs && it.endMs <= line.endMs })
     }
 
     @Test
     fun theSessionHoldsEverySet() {
-        val line = assertNotNull(sessionTimeline(day, track, listOf(set(1, 60, 10, at = 500_000), set(2, 60, 10, at = 900_000)), 480_000, 600_000))
+        val line = assertNotNull(session(listOf(set(1, 60, 10, at = 500_000), set(2, 60, 10, at = 900_000)), from = 480_000, to = 600_000))
         assertEquals(460_000L to 900_000L, line.startMs to line.endMs)
         assertEquals(2, line.sets.size)
-        assertEquals(SessionTimeline(1, 2, emptyList()), sessionTimeline(day, track, emptyList(), 1, 2))
-        assertNull(sessionTimeline(day, track, emptyList(), null, null))
+        assertEquals(SharedSession("", "", 1, 2, emptyList()), session(emptyList(), from = 1, to = 2))
+        assertNull(session(emptyList()))
     }
 
     @Test
     fun movementsHealthConnectKnows() {
-        fun of(name: String, kg: Int? = 20) = set(1, kg, 10, name).movement()
+        fun of(name: String, kg: Double? = 20.0, unit: ShareUnit = ShareUnit.REPS) = SharedSet(name, 10, unit, kg).movement()
         assertEquals(Movement.BENCH_PRESS, of("Incline Barbell Bench Press"))
         assertEquals(Movement.DEADLIFT, of("Split Stance Dumbbell RDL"))
         assertEquals(Movement.LUNGE, of("Zercher Split Squat"))
         assertEquals(Movement.SQUAT, of("Front Squat"))
         assertEquals(Movement.DUMBBELL_ROW, of("Dumbbell (DB) Bent Over Row"))
         assertEquals(Movement.WEIGHTLIFTING, of("Supinated Bent Over Row"))
+        assertEquals(Movement.ROWING_MACHINE, of("Row", null, ShareUnit.CALORIES))
+        assertEquals(Movement.BIKE, of("Bike", null, ShareUnit.CALORIES))
+        assertEquals(Movement.JUMP_ROPE, of("Double Unders", null))
         assertEquals(Movement.PULL_UP, of("Pronated Strict Pull Up", null))
-        assertEquals(Movement.DUMBBELL_FRONT_RAISE, of("DB Front Raise"))
         assertEquals(Movement.OTHER, of("Zebra Gallop", null))
         assertEquals(Movement.WEIGHTLIFTING, of("Zebra Gallop"))
     }
