@@ -33,7 +33,7 @@ data class ConditioningRun(
 data class SharedSession(
     /** What Strava's text import reads: "3x10 Zebra Press 60kg", one line for each run of equal sets. */
     val text: String,
-    /** The same, with the conditioning times. */
+    /** To read: one line for each exercise, and the round times of the conditioning. */
     val notes: String,
     val startMs: Long,
     val endMs: Long,
@@ -113,13 +113,16 @@ private class Chunk(val letter: String, val endMs: Long, val estimatedMs: Long, 
  */
 fun sharedSession(
     date: String, track: String, logged: List<LoggedSet>, runs: List<ConditioningRun>, women: Boolean, startMs: Long?, endMs: Long?,
+    french: Boolean = false,
 ): SharedSession? {
     val lifted = logged.filter { it.key.section.date == date && it.key.section.track == track }
         .sortedWith(compareBy({ it.key.section.letter }, { it.key.round }, { it.key.step }, { it.key.move }))
         // Exercises done back to back are logged together.
         .groupBy { it.key.section.letter to it.loggedAtEpochMs }
         .map { (key, sets) -> Chunk(key.first, key.second, sets.sumOf { it.estimatedMs() }, sets.map { it.shared() }) }
-    val conditioning = runs.flatMap { run ->
+    // A round of less than a second is a button tapped by mistake.
+    val done = runs.map { run -> run.copy(times = run.times.filter { it.ms >= 1000 }) }
+    val conditioning = done.flatMap { run ->
         val rounds = run.rounds(women).filter { it.isNotEmpty() }
         val each = if (rounds.isEmpty()) 0 else run.workMs / rounds.size
         rounds.mapIndexed { i, sets -> Chunk(run.section.letter, run.startMs + (i + 1) * each, each, sets) }
@@ -145,20 +148,69 @@ fun sharedSession(
     val to = listOfNotNull(endMs, placed.lastOrNull()?.endMs).maxOrNull() ?: return null
     if (to <= from) return null
 
-    val text = shareText(chunks.flatMap { it.sets })
-    val times = runs.flatMap { it.times }.sortedWith(compareBy({ it.section.letter }, { it.block }, { it.round }))
-    val clock = if (times.isEmpty()) "" else "Conditioning: " + times.joinToString(", ") { formatClock(it.ms) }
-    return SharedSession(text, listOf(text, clock).filter { it.isNotEmpty() }.joinToString("\n"), from, to, placed)
+    val titles = done.associate { it.section.letter to it.section.title }
+    val lines = chunks.groupBy { it.letter }.flatMap { (letter, c) ->
+        val run = done.find { it.section.letter == letter }
+        listOfNotNull(titles[letter]) + noteLines(c.flatMap { it.sets }, french) + run?.let { timeLines(it, french) }.orEmpty()
+    } + done.filter { r -> chunks.none { it.letter == r.section.letter } && r.times.isNotEmpty() }.flatMap { listOf(it.section.title) + timeLines(it, french) }
+    return SharedSession(shareText(chunks.flatMap { it.sets }), lines.joinToString("\n"), from, to, placed)
+}
+
+/** "Zebra Press: 10x60 kg, 2x10x62 kg": every set of an exercise on one line. */
+private fun noteLines(sets: List<SharedSet>, french: Boolean): List<String> =
+    sets.groupBy { exerciseKey(it.exercise) }.values.map { same ->
+        val meaning = if (same.any { it.loadKg != null }) loadMeaning(same.first().exercise) else LoadMeaning.TOTAL
+        val each = when (meaning) {
+            LoadMeaning.PER_DUMBBELL -> if (french) " (charge par haltère)" else " (load per dumbbell)"
+            LoadMeaning.PER_KETTLEBELL -> if (french) " (charge par kettlebell)" else " (load per kettlebell)"
+            else -> ""
+        }
+        same.first().exercise + each + colon(french) + equalRuns(same).joinToString(", ") { run ->
+            val s = run.first()
+            val load = s.loadKg?.let { kg ->
+                val number = kiloText(kg).let { if (french) it.replace('.', ',') else it }
+                (if (meaning == LoadMeaning.ADDED) "+" else "") + number + " kg"
+            }
+            val amount = s.amount?.let {
+                when (s.unit) {
+                    ShareUnit.REPS -> if (load == null) "$it reps" else "$it"
+                    ShareUnit.SECONDS -> "$it s"
+                    ShareUnit.METERS -> "$it m"
+                    ShareUnit.CALORIES -> "$it cal"
+                }
+            }
+            // "2x10x60 kg", but "2x40 s x 20 kg": a unit in the middle needs air.
+            val done = listOfNotNull(amount, load).joinToString(if (s.unit == ShareUnit.REPS) "x" else " x ").ifEmpty { "1 set" }
+            if (run.size > 1) "${run.size}x$done" else done
+        }
+    }
+
+/** "Round times: 2:36, 2:40", for each part when the block has several. */
+private fun timeLines(run: ConditioningRun, french: Boolean): List<String> {
+    val parts = run.times.groupBy { it.block }.toSortedMap()
+    val several = run.blocks.count { it !is Block.Rest } > 1
+    return parts.map { (block, times) ->
+        val number = run.blocks.take(block + 1).count { it !is Block.Rest }
+        val part = if (!several) "" else if (french) ", partie $number" else ", part $number"
+        (if (french) "Temps par tour" else "Round times") + part + colon(french) + times.sortedBy { it.round }.joinToString(", ") { formatClock(it.ms) }
+    }
+}
+
+private fun colon(french: Boolean) = if (french) " : " else ": "
+
+/** Sets that follow one another with the same amount and load. */
+private fun equalRuns(sets: List<SharedSet>): List<List<SharedSet>> {
+    val runs = mutableListOf<MutableList<SharedSet>>()
+    for (s in sets) {
+        val last = runs.lastOrNull()?.last()
+        if (last != null && last.unit == s.unit && last.amount == s.amount && last.loadKg == s.loadKg) runs.last() += s else runs += mutableListOf(s)
+    }
+    return runs
 }
 
 private fun shareText(sets: List<SharedSet>): String =
     sets.groupBy { exerciseKey(it.exercise) }.values.flatMap { same ->
-        val runs = mutableListOf<MutableList<SharedSet>>()
-        for (s in same) {
-            val last = runs.lastOrNull()?.last()
-            if (last != null && last.unit == s.unit && last.amount == s.amount && last.loadKg == s.loadKg) runs.last() += s else runs += mutableListOf(s)
-        }
-        runs.map { run ->
+        equalRuns(same).map { run ->
             val s = run.first()
             val unit = when (s.unit) {
                 ShareUnit.REPS -> ""

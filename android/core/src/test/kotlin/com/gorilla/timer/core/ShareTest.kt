@@ -87,12 +87,51 @@ class ShareTest {
         val e = run("3 Sets", "5 DB Gallop 50/35", "-rest 90 seconds between sets-", counted = listOf(3), workMs = 300_000)
         val s = assertNotNull(session(listOf(set(1, 60, 10), set(2, 60, 10)), e, from = 50_000, to = 1_300_000))
         assertEquals("2x10 Zebra Press 60kg\n3x5 DB Gallop 22.5kg", s.text)
-        assertEquals("${s.text}\nConditioning: 1:00, 1:00, 1:00", s.notes)
+        assertEquals("Zebra Press: 2x10x60 kg\nZebra Conditioning\nDB Gallop (load per dumbbell): 3x5x22.5 kg\nRound times: 1:00, 1:00, 1:00", s.notes)
         assertEquals(listOf(1, 2, 1, 2, 3), s.sets.map { it.set.set })
         assertEquals(50_000L to 1_300_000L, s.startMs to s.endMs)
         assertEquals(listOf(1_000_000L, 1_100_000L, 1_200_000L), s.sets.drop(2).map { it.startMs })
         s.sets.zipWithNext { a, b -> assertTrue(a.endMs <= b.startMs) }
         assertTrue(s.sets.all { it.startMs < it.endMs && it.startMs >= s.startMs && it.endMs <= s.endMs })
+    }
+
+    @Test
+    fun notesGatherTheSetsOfAnExercise() {
+        val sets = listOf(
+            set(1, 80, 10, rpe = 7), set(2, 100, 10, rpe = 8), set(3, 110, 10),
+            set(4, 10, 5, "Strict Bar Dip", letter = "D"), set(5, 8, 10, "Strict Bar Dip", letter = "D"), set(6, 8, 10, "Strict Bar Dip", letter = "D"),
+            set(7, null, 12, "Hoof Tap", letter = "D"), set(8, 20, 40, "Tail Hold", letter = "D", unit = AmountUnit.SECONDS),
+        )
+        val gallop = run("3 Sets", "5 DB Gallop 50/35", "-rest 90 seconds between sets-", counted = listOf(2))
+        assertEquals(
+            "Zebra Press : 10x80 kg, 10x100 kg, 10x110 kg\nStrict Bar Dip : 5x+10 kg, 2x10x+8 kg\nHoof Tap : 12 reps\nTail Hold : 40 s x 20 kg" +
+                "\nZebra Conditioning\nDB Gallop (charge par haltère) : 2x5x22,5 kg\nTemps par tour : 1:00, 1:00",
+            sharedSession(day, track, sets, listOf(gallop), false, null, null, french = true)?.notes,
+        )
+    }
+
+    @Test
+    fun roundsTappedByMistakeAreLeftOut() {
+        val ladder = run(
+            "7 min running clock", "2-4-6-8... (add 2 reps per round)", "Tail Tuck", "Right into",
+            "7 min running clock", "2-4-6-8... (add 2 reps per round)", "Zebra Sit Up", counted = listOf(3, 2),
+        )
+        val mistaken = ladder.copy(times = ladder.times.map { if (it.round > 1) it.copy(ms = 300) else it })
+        assertEquals(
+            "Zebra Conditioning\nTail Tuck: 2 reps\nZebra Sit Up: 2 reps\nRound times, part 1: 1:00\nRound times, part 2: 1:00",
+            session(emptyList(), mistaken)?.notes,
+        )
+        assertEquals("1x2 Tail Tuck\n1x2 Zebra Sit Up", text(mistaken))
+    }
+
+    @Test
+    fun whatALoadCounts() {
+        assertEquals(LoadMeaning.PER_DUMBBELL, loadMeaning("DB Hoof Row"))
+        assertEquals(LoadMeaning.PER_KETTLEBELL, loadMeaning("Kettlebell (KB) Swing"))
+        assertEquals(LoadMeaning.ADDED, loadMeaning("Pronated Strict Pull Up"))
+        assertEquals(LoadMeaning.ADDED, loadMeaning("Strict Bar Dips"))
+        assertEquals(LoadMeaning.TOTAL, loadMeaning("Romanian Deadlift"))
+        assertEquals(LoadMeaning.TOTAL, loadMeaning("Zebra Diplomat Press"))
     }
 
     @Test

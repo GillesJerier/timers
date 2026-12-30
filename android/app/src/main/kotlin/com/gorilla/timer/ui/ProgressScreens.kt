@@ -309,6 +309,8 @@ fun SessionDoneScreen(
 ) {
     val summary = remember(sets, times, day) { sessionSummary(day.date, week.track, sets, times) }
     val blocks = remember(history, day) { history.filter { it.workout.section?.date == day.date && it.workout.section?.track == week.track } }
+    // What leaves the app follows the phone's language, as the apps that show it do.
+    val french = Locale.getDefault().language == "fr"
     val women = storage.settings.collectAsStateWithLifecycle().value.womenValues
     val session = remember(blocks, sets, times, women) {
         val runs = day.sections.filter { it.parse().content is SectionContent.Conditioning }.mapNotNull { section ->
@@ -319,6 +321,7 @@ fun SessionDoneScreen(
         sharedSession(
             day.date, week.track, sets, runs, women,
             blocks.minOfOrNull { it.startedAtEpochMs }, blocks.maxOfOrNull { it.startedAtEpochMs + it.workMs },
+            french,
         )
     }
     val total = remember(blocks) {
@@ -370,7 +373,7 @@ fun SessionDoneScreen(
             ShareSession(
                 storage, health,
                 id = "gorilla-${week.track}-${day.date}",
-                title = "${day.title} · Week ${week.week} Day ${day.day}",
+                title = week.track + if (french) " · Semaine ${week.week}, jour ${day.day}" else " · Week ${week.week}, day ${day.day}",
                 session = session,
             )
             Spacer(Modifier.height(16.dp))

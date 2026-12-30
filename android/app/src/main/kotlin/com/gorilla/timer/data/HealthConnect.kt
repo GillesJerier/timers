@@ -79,9 +79,10 @@ class HealthConnect(private val context: Context) {
         val set = timed.set
         val builder = ExerciseSegment.Builder(Instant.ofEpochMilli(timed.startMs), Instant.ofEpochMilli(timed.endMs), set.movement().type())
         if (set.unit == ShareUnit.REPS) set.amount?.let { builder.setRepetitionsCount(it) }
+        // The documentation counts sets from 0, but Health Connect shows the number as it is: "Set 0".
         // Added in Android 16 QPR2, after the SDK this app is built with. Where they are missing, the
         // notes still say it all.
-        builder.callIfPresent("setSetIndex", Int::class.javaPrimitiveType!!, set.set - 1)
+        builder.callIfPresent("setSetIndex", Int::class.javaPrimitiveType!!, set.set)
         set.loadKg?.let { builder.callIfPresent("setWeight", Mass::class.java, Mass.fromGrams(it * 1000)) }
         set.rpe?.let { builder.callIfPresent("setRateOfPerceivedExertion", Float::class.javaPrimitiveType!!, it.toFloat()) }
         return builder.build()
