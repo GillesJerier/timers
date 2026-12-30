@@ -324,9 +324,9 @@ fun SessionDoneScreen(
             french,
         )
     }
-    val total = remember(blocks) {
-        if (blocks.isEmpty()) null else {
-            val fromStartToEnd = blocks.maxOf { it.startedAtEpochMs + it.workMs } - blocks.minOf { it.startedAtEpochMs }
+    val total = remember(blocks, session) {
+        if (session == null) null else {
+            val fromStartToEnd = session.endMs - session.startMs
             // A block done hours later isn't one long session.
             if (fromStartToEnd < 4 * 3_600_000L) fromStartToEnd else blocks.sumOf { it.workMs }
         }

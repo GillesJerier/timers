@@ -106,7 +106,8 @@ private class Chunk(val letter: String, val endMs: Long, val estimatedMs: Long, 
 
 /**
  * Puts a day together from its logged sets and its conditioning. [startMs] and [endMs] are the bounds
- * of its timers; the session grows if a set falls out of them. Null when nothing at all was done.
+ * of its timers, used only when there is neither set nor conditioning: a timer opened again later, just
+ * to look, must not make the session last until then. Null when nothing at all was done.
  *
  * A logged set ends when it was logged, and conditioning rounds share the time of their block. Starts
  * aren't measured: they are estimated, and never overlap the set before.
@@ -144,8 +145,8 @@ fun sharedSession(
         if (share > 0) c.sets.forEachIndexed { i, s -> placed += TimedSet(s, start + i * share, start + (i + 1) * share) }
         free = maxOf(free, c.endMs)
     }
-    val from = listOfNotNull(startMs, placed.firstOrNull()?.startMs).minOrNull() ?: return null
-    val to = listOfNotNull(endMs, placed.lastOrNull()?.endMs).maxOrNull() ?: return null
+    val from = (placed.map { it.startMs } + done.map { it.startMs }).minOrNull() ?: startMs ?: return null
+    val to = (placed.map { it.endMs } + done.map { it.startMs + it.workMs }).maxOrNull() ?: endMs ?: return null
     if (to <= from) return null
 
     val titles = done.associate { it.section.letter to it.section.title }
@@ -173,7 +174,7 @@ private fun noteLines(sets: List<SharedSet>, french: Boolean, circuit: String?):
             LoadMeaning.PER_KETTLEBELL -> if (french) " (charge par kettlebell)" else " (load per kettlebell)"
             else -> ""
         }
-        listOfNotNull(numbers[key], same.first().exercise).joinToString(" ") + each + colon(french) + equalRuns(same).joinToString(", ") { run ->
+        listOfNotNull(numbers[key], same.first().exercise).joinToString(" ") + each + colon(french) + plainReps(same).ifEmpty { equalRuns(same).joinToString(", ") { run ->
             val s = run.first()
             val load = s.loadKg?.let { kg ->
                 val number = kiloText(kg).let { if (french) it.replace('.', ',') else it }
@@ -190,9 +191,15 @@ private fun noteLines(sets: List<SharedSet>, french: Boolean, circuit: String?):
             // "2x10x60 kg", but "2x40 s x 20 kg": a unit in the middle needs air.
             val done = listOfNotNull(amount, load).joinToString(if (s.unit == ShareUnit.REPS) "x" else " x ").ifEmpty { "1 set" }
             if (run.size > 1) "${run.size}x$done" else done
-        }
+        } }
     }
 }
+
+/** "2, 4, 6, 8 reps" for a ladder without load; empty when the sets need more than that. */
+private fun plainReps(sets: List<SharedSet>): String =
+    if (sets.size > 1 && equalRuns(sets).all { it.size == 1 } && sets.all { it.unit == ShareUnit.REPS && it.loadKg == null && it.amount != null })
+        sets.joinToString(", ") { "${it.amount}" } + " reps"
+    else ""
 
 /** "Round times: 2:36, 2:40", for each part when the block has several. */
 private fun timeLines(run: ConditioningRun, french: Boolean): List<String> {
@@ -242,8 +249,8 @@ private fun LoggedSet.estimatedMs(): Long {
 
 /** The movements Health Connect knows, among those met in strength work and conditioning. */
 enum class Movement {
-    ARM_CURL, BALL_SLAM, BENCH_PRESS, BIKE, BURPEE, DEADLIFT, DUMBBELL_FRONT_RAISE, DUMBBELL_LATERAL_RAISE, DUMBBELL_ROW,
-    FRONT_RAISE, HIP_THRUST, JUMP_ROPE, KETTLEBELL_SWING, LATERAL_RAISE, LEG_CURL, LEG_RAISE, LUNGE, PLANK, PULL_UP,
+    ARM_CURL, BALL_SLAM, BENCH_PRESS, BIKE, BURPEE, CRUNCH, DEADLIFT, DUMBBELL_FRONT_RAISE, DUMBBELL_LATERAL_RAISE, DUMBBELL_ROW,
+    FRONT_RAISE, HIP_THRUST, JUMP_ROPE, KETTLEBELL_SWING, LATERAL_RAISE, LEG_CURL, LUNGE, PLANK, PULL_UP,
     ROWING_MACHINE, RUNNING, SHOULDER_PRESS, SIT_UP, SQUAT, TRICEPS_EXTENSION, WEIGHTLIFTING, OTHER,
 }
 
@@ -267,7 +274,8 @@ fun SharedSet.movement(): Movement {
         has("strict press", "push press", "shoulder press", "overhead press", "bradford press") || (has("back supported") && "press" in words) -> Movement.SHOULDER_PRESS
         has("lateral raise") -> if (dumbbell) Movement.DUMBBELL_LATERAL_RAISE else Movement.LATERAL_RAISE
         has("front raise") -> if (dumbbell) Movement.DUMBBELL_FRONT_RAISE else Movement.FRONT_RAISE
-        has("leg raise", "knee raise", "knee tuck", "leg lower") -> Movement.LEG_RAISE
+        // In French, Health Connect calls a leg raise a hip abduction: another exercise altogether.
+        has("leg raise", "knee raise", "knee tuck", "leg lower") -> Movement.CRUNCH
         has("leg curl", "hamstring curl") -> Movement.LEG_CURL
         "curl" in words -> Movement.ARM_CURL
         has("skullcrusher", "jm press", "tricep extension", "triceps extension") -> Movement.TRICEPS_EXTENSION

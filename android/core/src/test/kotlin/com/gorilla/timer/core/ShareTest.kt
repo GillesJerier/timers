@@ -89,7 +89,7 @@ class ShareTest {
         assertEquals("2x10 Zebra Press 60kg\n3x5 DB Gallop 22.5kg", s.text)
         assertEquals("Zebra Press: 2x10x60 kg\nZebra Conditioning\nDB Gallop (load per dumbbell): 3x5x22.5 kg\nRound times: 1:00, 1:00, 1:00", s.notes)
         assertEquals(listOf(1, 2, 1, 2, 3), s.sets.map { it.set.set })
-        assertEquals(50_000L to 1_300_000L, s.startMs to s.endMs)
+        assertEquals(60_000L to 1_300_000L, s.startMs to s.endMs)
         assertEquals(listOf(1_000_000L, 1_100_000L, 1_200_000L), s.sets.drop(2).map { it.startMs })
         s.sets.zipWithNext { a, b -> assertTrue(a.endMs <= b.startMs) }
         assertTrue(s.sets.all { it.startMs < it.endMs && it.startMs >= s.startMs && it.endMs <= s.endMs })
@@ -174,6 +174,21 @@ class ShareTest {
     }
 
     @Test
+    fun aTimerOpenedAgainLaterDoesNotStretchTheSession() {
+        val s = assertNotNull(session(listOf(set(1, 60, 10), set(2, 60, 10)), from = 50_000, to = 9_000_000))
+        assertEquals(60_000L to 200_000L, s.startMs to s.endMs)
+        // Conditioning whose rounds weren't counted still takes its time.
+        val ladder = run("7 min running clock", "2-4-6-8... (add 2 reps per round)", "Tail Tuck", workMs = 420_000)
+        assertEquals(1_420_000L, session(listOf(set(1, 60, 10)), ladder)?.endMs)
+    }
+
+    @Test
+    fun aLadderReadsAtAGlance() {
+        val ladder = run("7 min running clock", "2-4-6-8... (add 2 reps per round)", "Tail Tuck", counted = listOf(4))
+        assertEquals("Zebra Conditioning\nTail Tuck: 2, 4, 6, 8 reps\nRound times: 1:00, 1:00, 1:00, 1:00", session(emptyList(), ladder)?.notes)
+    }
+
+    @Test
     fun movementsHealthConnectKnows() {
         fun of(name: String, kg: Double? = 20.0, unit: ShareUnit = ShareUnit.REPS) = SharedSet(name, 10, unit, kg).movement()
         assertEquals(Movement.BENCH_PRESS, of("Incline Barbell Bench Press"))
@@ -184,6 +199,7 @@ class ShareTest {
         assertEquals(Movement.WEIGHTLIFTING, of("Supinated Bent Over Row"))
         assertEquals(Movement.ROWING_MACHINE, of("Row", null, ShareUnit.CALORIES))
         assertEquals(Movement.BIKE, of("Bike", null, ShareUnit.CALORIES))
+        assertEquals(Movement.CRUNCH, of("Weighted Hanging Knee Tuck", null))
         assertEquals(Movement.JUMP_ROPE, of("Double Unders", null))
         assertEquals(Movement.PULL_UP, of("Pronated Strict Pull Up", null))
         assertEquals(Movement.SHOULDER_PRESS, of("Back Supported Dumbbell (DB) Press"))

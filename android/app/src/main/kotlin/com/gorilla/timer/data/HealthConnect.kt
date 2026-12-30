@@ -117,6 +117,7 @@ class HealthConnect(private val context: Context) {
         // Health Connect refuses a strength session holding any of these three under its own type.
         Movement.BIKE, Movement.ROWING_MACHINE, Movement.RUNNING -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_OTHER_WORKOUT
         Movement.BURPEE -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_BURPEE
+        Movement.CRUNCH -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_CRUNCH
         Movement.DEADLIFT -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_DEADLIFT
         Movement.DUMBBELL_FRONT_RAISE -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_DUMBBELL_FRONT_RAISE
         Movement.DUMBBELL_LATERAL_RAISE -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_DUMBBELL_LATERAL_RAISE
@@ -127,7 +128,6 @@ class HealthConnect(private val context: Context) {
         Movement.KETTLEBELL_SWING -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_KETTLEBELL_SWING
         Movement.LATERAL_RAISE -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_LATERAL_RAISE
         Movement.LEG_CURL -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_LEG_CURL
-        Movement.LEG_RAISE -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_LEG_RAISE
         Movement.LUNGE -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_LUNGE
         Movement.PLANK -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_PLANK
         Movement.PULL_UP -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_PULL_UP
