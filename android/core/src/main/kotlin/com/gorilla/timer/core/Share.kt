@@ -27,6 +27,8 @@ data class ConditioningRun(
     val completed: Boolean,
     /** Rounds counted or timed, by part. */
     val times: List<RoundTime>,
+    /** The loads the athlete typed, in kg, by [exerciseKey]; they replace the program's. 0 = without load. */
+    val loads: Map<String, Int> = emptyMap(),
 )
 
 /** A training day as other apps get it. */
@@ -66,13 +68,25 @@ private fun Move.shared(women: Boolean): SharedSet {
     return SharedSet(plain, amount, unit, loadLb?.let { kilos(it.mine()) })
 }
 
+/** Exercises that never carry a load. */
+private val UNLOADED = setOf(Movement.BIKE, Movement.ROWING_MACHINE, Movement.RUNNING, Movement.JUMP_ROPE, Movement.BURPEE)
+
+/** The exercises of a conditioning block that may be loaded, each once, with the load the program gives if any. */
+fun ProgramSection.loadable(women: Boolean): List<SharedSet> =
+    if (parse().content !is SectionContent.Conditioning) emptyList()
+    else timer()?.guide.orEmpty().flatMap { it.steps }.flatten().mapNotNull { it.move?.shared(women) }
+        .distinctBy { exerciseKey(it.exercise) }
+        .filter { it.unit != ShareUnit.CALORIES && it.movement() !in UNLOADED }
+
 /** What was done in each round, in order. Rounds of an AMRAP that weren't counted are unknown, so left out. */
 fun ConditioningRun.rounds(women: Boolean): List<List<SharedSet>> {
     val guide = section.timer()?.guide ?: return emptyList()
     return blocks.flatMapIndexed { index, block ->
         val steps = guide.getOrNull(index)?.steps.orEmpty()
         val counted = times.count { it.block == index }
-        fun step(i: Int) = steps[i].mapNotNull { it.move?.shared(women) }
+        fun step(i: Int) = steps[i].mapNotNull { it.move?.shared(women) }.map { s ->
+            loads[exerciseKey(s.exercise)]?.let { kg -> s.copy(loadKg = kg.toDouble().takeIf { it > 0 }) } ?: s
+        }
         if (steps.isEmpty()) return@flatMapIndexed emptyList()
         when (block) {
             is Block.Sets -> (0 until counted).map { r -> block.restSeconds.indices.flatMap { s -> step((r * block.restSeconds.size + s) % steps.size) } }
@@ -174,12 +188,9 @@ private fun noteLines(sets: List<SharedSet>, french: Boolean, circuit: String?):
             LoadMeaning.PER_KETTLEBELL -> if (french) " (charge par kettlebell)" else " (load per kettlebell)"
             else -> ""
         }
-        listOfNotNull(numbers[key], same.first().exercise).joinToString(" ") + each + colon(french) + plainReps(same).ifEmpty { equalRuns(same).joinToString(", ") { run ->
+        listOfNotNull(numbers[key], same.first().exercise).joinToString(" ") + each + colon(french) + plainReps(same, meaning, french).ifEmpty { equalRuns(same).joinToString(", ") { run ->
             val s = run.first()
-            val load = s.loadKg?.let { kg ->
-                val number = kiloText(kg).let { if (french) it.replace('.', ',') else it }
-                (if (meaning == LoadMeaning.ADDED) "+" else "") + number + " kg"
-            }
+            val load = s.loadKg?.let { loadText(it, meaning, french) }
             val amount = s.amount?.let {
                 when (s.unit) {
                     ShareUnit.REPS -> if (load == null) "$it reps" else "$it"
@@ -195,11 +206,17 @@ private fun noteLines(sets: List<SharedSet>, french: Boolean, circuit: String?):
     }
 }
 
-/** "2, 4, 6, 8 reps" for a ladder without load; empty when the sets need more than that. */
-private fun plainReps(sets: List<SharedSet>): String =
-    if (sets.size > 1 && equalRuns(sets).all { it.size == 1 } && sets.all { it.unit == ShareUnit.REPS && it.loadKg == null && it.amount != null })
-        sets.joinToString(", ") { "${it.amount}" } + " reps"
-    else ""
+/** "+6 kg" on top of the body, "22,5 kg" in French. */
+private fun loadText(kg: Double, meaning: LoadMeaning, french: Boolean): String =
+    (if (meaning == LoadMeaning.ADDED) "+" else "") + kiloText(kg).let { if (french) it.replace('.', ',') else it } + " kg"
+
+/** "2, 4, 6, 8 reps at +6 kg" for a ladder with one load, or none; empty when the sets need more than that. */
+private fun plainReps(sets: List<SharedSet>, meaning: LoadMeaning, french: Boolean): String {
+    val oneLoad = sets.map { it.loadKg }.distinct().size == 1
+    if (sets.size < 2 || !oneLoad || equalRuns(sets).any { it.size > 1 } || sets.any { it.unit != ShareUnit.REPS || it.amount == null }) return ""
+    val load = sets.first().loadKg?.let { (if (french) " à " else " at ") + loadText(it, meaning, french) }.orEmpty()
+    return sets.joinToString(", ") { "${it.amount}" } + " reps" + load
+}
 
 /** "Round times: 2:36, 2:40", for each part when the block has several. */
 private fun timeLines(run: ConditioningRun, french: Boolean): List<String> {

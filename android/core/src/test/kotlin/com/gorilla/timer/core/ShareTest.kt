@@ -183,6 +183,31 @@ class ShareTest {
     }
 
     @Test
+    fun theLoadsTypedReplaceTheProgramOnes() {
+        val ladder = run("7 min running clock", "2-4-6-8... (add 2 reps per round)", "Weighted Hanging Knee Tuck (35/20) (Male/Female) or Hoof Tuck", counted = listOf(3))
+        val typed = ladder.copy(loads = mapOf(exerciseKey("Weighted Hanging Knee Tuck") to 6))
+        val s = assertNotNull(sharedSession(day, track, emptyList(), listOf(typed), false, null, null, french = true))
+        assertEquals("Zebra Conditioning\nWeighted Hanging Knee Tuck : 2, 4, 6 reps à +6 kg\nTemps par tour : 1:00, 1:00, 1:00", s.notes)
+        assertEquals("1x2 Weighted Hanging Knee Tuck 6kg\n1x4 Weighted Hanging Knee Tuck 6kg\n1x6 Weighted Hanging Knee Tuck 6kg", s.text)
+        assertEquals(listOf(6.0, 6.0, 6.0), s.sets.map { it.set.loadKg })
+        assertEquals(listOf(Movement.CRUNCH), s.sets.map { it.set.movement() }.distinct())
+
+        val sets = run("3 Sets", "5 DB Gallop 50/35", "8 Hoof Tap", "-rest 90 seconds between sets-", counted = listOf(3))
+        val key = exerciseKey("DB Gallop")
+        assertEquals("3x5 DB Gallop 22.5kg\n3x8 Hoof Tap", text(sets))
+        assertEquals("3x5 DB Gallop 20kg\n3x8 Hoof Tap", text(sets.copy(loads = mapOf(key to 20))))
+        assertEquals("3x5 DB Gallop\n3x8 Hoof Tap", text(sets.copy(loads = mapOf(key to 0))))
+    }
+
+    @Test
+    fun onlyExercisesThatTakeALoadAreAsked() {
+        val section = run("3 Sets", "15/12 Cal Bike (Male/Female)", "5 DB Gallop 50/35", "8 Hoof Tap", "24 Double Unders or 36 Single Unders", "-rest 90 seconds between sets-").section
+        assertEquals(listOf("DB Gallop" to 22.5, "Hoof Tap" to null), section.loadable(women = false).map { it.exercise to it.loadKg })
+        assertEquals(16.0, section.loadable(women = true).first().loadKg)
+        assertEquals(emptyList(), ProgramSection("A", "x", lines = listOf("Walk around the zoo.")).loadable(false))
+    }
+
+    @Test
     fun aLadderReadsAtAGlance() {
         val ladder = run("7 min running clock", "2-4-6-8... (add 2 reps per round)", "Tail Tuck", counted = listOf(4))
         assertEquals("Zebra Conditioning\nTail Tuck: 2, 4, 6, 8 reps\nRound times: 1:00, 1:00, 1:00, 1:00", session(emptyList(), ladder)?.notes)

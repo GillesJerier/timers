@@ -32,6 +32,7 @@ import com.gorilla.timer.data.Check
 import com.gorilla.timer.data.HealthConnect
 import com.gorilla.timer.data.SendResult
 import com.gorilla.timer.data.Storage
+import kotlinx.coroutines.delay
 
 /** The switch that sends each finished session to Health Connect, asking for the permission when needed. */
 @Composable
@@ -71,6 +72,8 @@ fun ShareSession(storage: Storage, health: HealthConnect, id: String, title: Str
     // Sent again when a set was corrected meanwhile: the new one takes the place of the old.
     LaunchedEffect(wanted, session) {
         sent = null
+        // Loads are typed one tap at a time: wait for the last one.
+        delay(1_000)
         if (wanted && health.isAllowed && session != null) sent = health.send(id, title, session)
     }
     Column(Modifier.fillMaxWidth()) {

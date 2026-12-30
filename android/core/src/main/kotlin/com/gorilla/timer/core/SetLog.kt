@@ -37,6 +37,12 @@ data class LoggedSet(
     val loggedAtEpochMs: Long = 0,
 )
 
+/** The load used for one exercise of a conditioning block, whatever the round: kept as a set of round 0. */
+fun blockLoad(section: SectionRef, index: Int, exercise: String, loadKg: Int, now: Long) =
+    LoggedSet(SetKey(section, round = 0, move = index), exercise, SetEntry(loadKg = loadKg), loggedAtEpochMs = now)
+
+val LoggedSet.isBlockLoad: Boolean get() = key.round == 0
+
 /** Time of one round of a conditioning block. [block] = its part, from 0; [round] from 1. */
 @Serializable
 data class RoundTime(val section: SectionRef, val block: Int, val round: Int, val ms: Long)

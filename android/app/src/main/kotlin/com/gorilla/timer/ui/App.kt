@@ -172,6 +172,7 @@ fun GorillaTimerApp(storage: Storage, weeks: WeekStore, log: TrainingLog, backup
                 history = storage.history.collectAsStateWithLifecycle().value,
                 sets = sets,
                 times = log.times.collectAsStateWithLifecycle().value,
+                log = log,
                 storage = storage,
                 health = health,
                 onProgress = { go(Screen.Progress(it)) },

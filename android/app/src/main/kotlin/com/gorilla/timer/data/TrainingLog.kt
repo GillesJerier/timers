@@ -16,6 +16,7 @@ import com.gorilla.timer.core.RoundTime
 import com.gorilla.timer.core.SectionRef
 import com.gorilla.timer.core.SetEntry
 import com.gorilla.timer.core.SetKey
+import com.gorilla.timer.core.isBlockLoad
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -102,7 +103,11 @@ class TrainingLog(context: Context) {
     /** Outlives the screens: a set is saved even if the app is left right after. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    val sets: StateFlow<List<LoggedSet>> = dao.sets().map { rows -> rows.map { it.toSet() } }
+    val sets: StateFlow<List<LoggedSet>> = dao.sets().map { rows -> rows.map { it.toSet() }.filterNot { it.isBlockLoad } }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** The loads typed for the conditioning blocks: not sets, so they stay out of the progress and the counts. */
+    val loads: StateFlow<List<LoggedSet>> = dao.sets().map { rows -> rows.map { it.toSet() }.filter { it.isBlockLoad } }
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val times: StateFlow<List<RoundTime>> = dao.times().map { rows -> rows.map { it.toTime() } }
