@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gorilla.timer.core.SharedSession
 import com.gorilla.timer.data.HealthConnect
+import com.gorilla.timer.data.SendResult
 import com.gorilla.timer.data.Storage
 
 /** The switch that sends each finished session to Health Connect, asking for the permission when needed. */
@@ -65,7 +66,7 @@ fun ShareSession(storage: Storage, health: HealthConnect, id: String, title: Str
     val text = session?.text.orEmpty()
     val context = LocalContext.current
     val wanted = storage.settings.collectAsStateWithLifecycle().value.healthConnect
-    var sent by remember { mutableStateOf<Boolean?>(null) }
+    var sent by remember { mutableStateOf<SendResult?>(null) }
     // Sent again when a set was corrected meanwhile: the new one takes the place of the old.
     LaunchedEffect(wanted, session) {
         sent = null
@@ -76,9 +77,12 @@ fun ShareSession(storage: Storage, health: HealthConnect, id: String, title: Str
             when {
                 !on -> "Exercises, sets, reps and loads"
                 session == null -> "Nothing to send"
-                sent == null -> "Sending…"
-                sent == true -> "Session sent"
-                else -> "Couldn't send this session"
+                else -> when (val result = sent) {
+                    null -> "Sending…"
+                    SendResult.Sent -> "Session sent"
+                    is SendResult.WithoutSets -> "Sent, but without its sets: ${result.reason}"
+                    is SendResult.Failed -> "Couldn't send this session: ${result.reason}"
+                }
             }
         }
         if (text.isNotEmpty()) {

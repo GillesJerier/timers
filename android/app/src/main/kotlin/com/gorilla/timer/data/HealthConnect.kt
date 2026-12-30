@@ -26,6 +26,13 @@ import java.time.Instant
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+sealed interface SendResult {
+    data object Sent : SendResult
+    /** The session is there, with everything in its notes, but its sets were refused. */
+    data class WithoutSets(val reason: String) : SendResult
+    data class Failed(val reason: String) : SendResult
+}
+
 /** Writes finished sessions to Health Connect, which is part of Android since version 14. The app reads nothing there. */
 class HealthConnect(private val context: Context) {
     val isAvailable: Boolean
@@ -36,17 +43,23 @@ class HealthConnect(private val context: Context) {
         get() = isAvailable && context.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
 
     /** Sends the session of [id], in place of the one already sent under the same id. */
-    suspend fun send(id: String, title: String, session: SharedSession): Boolean {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !isAllowed) return false
-        return try {
-            insert(record(id, title, session))
-            true
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e("HealthConnect", "Session not sent", e)
-            false
-        }
+    suspend fun send(id: String, title: String, session: SharedSession): SendResult {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !isAllowed) return SendResult.Failed("not allowed")
+        val refused = attempt { insert(record(id, title, session)) } ?: return SendResult.Sent
+        // Better a session without its cards than no session at all.
+        val again = attempt { insert(record(id, title, session.copy(sets = emptyList()))) }
+        return if (again == null) SendResult.WithoutSets(refused) else SendResult.Failed(again)
+    }
+
+    /** Null when it worked, otherwise why not. */
+    private suspend fun attempt(action: suspend () -> Unit): String? = try {
+        action()
+        null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("HealthConnect", "Not sent", e)
+        e.message?.take(200) ?: e.javaClass.simpleName
     }
 
     @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
@@ -101,7 +114,8 @@ class HealthConnect(private val context: Context) {
         Movement.ARM_CURL -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_ARM_CURL
         Movement.BALL_SLAM -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_BALL_SLAM
         Movement.BENCH_PRESS -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_BENCH_PRESS
-        Movement.BIKE -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_BIKING_STATIONARY
+        // Health Connect refuses a strength session holding any of these three under its own type.
+        Movement.BIKE, Movement.ROWING_MACHINE, Movement.RUNNING -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_OTHER_WORKOUT
         Movement.BURPEE -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_BURPEE
         Movement.DEADLIFT -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_DEADLIFT
         Movement.DUMBBELL_FRONT_RAISE -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_DUMBBELL_FRONT_RAISE
@@ -117,8 +131,6 @@ class HealthConnect(private val context: Context) {
         Movement.LUNGE -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_LUNGE
         Movement.PLANK -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_PLANK
         Movement.PULL_UP -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_PULL_UP
-        Movement.ROWING_MACHINE -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_ROWING_MACHINE
-        Movement.RUNNING -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_RUNNING
         Movement.SHOULDER_PRESS -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_SHOULDER_PRESS
         Movement.SIT_UP -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_SIT_UP
         Movement.SQUAT -> ExerciseSegmentType.EXERCISE_SEGMENT_TYPE_SQUAT
