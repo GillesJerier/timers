@@ -74,7 +74,7 @@ class HealthConnect(private val context: Context) {
             stored.size != sent.size -> Check.Different(sent.size, "${stored.size} sets stored, ${sent.size} sent")
             else -> {
                 val wrong = sent.zip(stored).mapNotNull { (a, b) ->
-                    val asked = listOf(a.set.amount?.takeIf { a.set.unit == ShareUnit.REPS } ?: 0, a.set.loadKg?.let { kiloText(it) }, a.set.rpe)
+                    val asked = listOf(a.set.amount?.takeIf { a.set.unit == ShareUnit.REPS } ?: 0, kiloText(a.set.loadKg ?: 0.0), a.set.rpe)
                     val held = listOf(b.repetitionsCount, b.weightKg()?.let { kiloText(it) }, b.rpe())
                     if (asked == held) null else "${a.set.exercise} ${a.set.set}: sent ${describe(asked)}, stored ${describe(held)}"
                 }
@@ -156,7 +156,8 @@ class HealthConnect(private val context: Context) {
         // Added in Android 16 QPR2, after the SDK this app is built with. Where they are missing, the
         // notes still say it all.
         builder.callIfPresent("setSetIndex", Int::class.javaPrimitiveType!!, set.set)
-        set.loadKg?.let { builder.callIfPresent("setWeight", Mass::class.java, Mass.fromGrams(it * 1000)) }
+        // Always a load, 0 when there is none: on a card without one, Health Connect shows another card's.
+        builder.callIfPresent("setWeight", Mass::class.java, Mass.fromGrams((set.loadKg ?: 0.0) * 1000))
         set.rpe?.let { builder.callIfPresent("setRateOfPerceivedExertion", Float::class.javaPrimitiveType!!, it.toFloat()) }
         return builder.build()
     }
