@@ -19,6 +19,7 @@ import com.gorilla.timer.core.SetEntry
 import com.gorilla.timer.core.SetKey
 import com.gorilla.timer.core.Workout
 import com.gorilla.timer.data.Backups
+import com.gorilla.timer.data.HealthConnect
 import com.gorilla.timer.data.Storage
 import com.gorilla.timer.data.TrainingLog
 import com.gorilla.timer.data.WeekStore
@@ -41,7 +42,7 @@ sealed interface Screen {
 }
 
 @Composable
-fun GorillaTimerApp(storage: Storage, weeks: WeekStore, log: TrainingLog, backups: Backups, sharedPdf: MutableStateFlow<Uri?>) {
+fun GorillaTimerApp(storage: Storage, weeks: WeekStore, log: TrainingLog, backups: Backups, health: HealthConnect, sharedPdf: MutableStateFlow<Uri?>) {
     GorillaTheme {
         val stack = remember { mutableStateListOf<Screen>(Screen.Home) }
         val sets by log.sets.collectAsStateWithLifecycle()
@@ -171,6 +172,8 @@ fun GorillaTimerApp(storage: Storage, weeks: WeekStore, log: TrainingLog, backup
                 history = storage.history.collectAsStateWithLifecycle().value,
                 sets = sets,
                 times = log.times.collectAsStateWithLifecycle().value,
+                storage = storage,
+                health = health,
                 onProgress = { go(Screen.Progress(it)) },
                 onDone = { stack.removeAll { it != Screen.Home } },
             )
@@ -185,7 +188,7 @@ fun GorillaTimerApp(storage: Storage, weeks: WeekStore, log: TrainingLog, backup
                 onBack = ::back,
             )
             Screen.History -> HistoryScreen(storage = storage, onBack = ::back)
-            Screen.Settings -> SettingsScreen(storage = storage, backups = backups, log = log, onBack = ::back)
+            Screen.Settings -> SettingsScreen(storage = storage, backups = backups, log = log, health = health, onBack = ::back)
         }
     }
 }

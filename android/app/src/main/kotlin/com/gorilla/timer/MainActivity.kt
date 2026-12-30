@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
         // Not when the screen is rebuilt: the same PDF would be imported a second time.
         if (savedInstanceState == null) sharedPdf.value = pdfOf(intent)
         val app = application as GorillaApp
-        setContent { GorillaTimerApp(app.storage, app.weeks, app.log, app.backups, sharedPdf) }
+        setContent { GorillaTimerApp(app.storage, app.weeks, app.log, app.backups, app.health, sharedPdf) }
         askForNotifications()
     }
 

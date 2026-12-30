@@ -8,11 +8,16 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
+    <!-- Sends the finished sessions to Health Connect, if the user turns it on. -->
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+
     <!-- Lets the app find the phone's text-to-speech engine on Android 11+. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- To open it after copying the summary of a session. -->
+        <package android:name="com.strava" />
     </queries>
 
     <application
@@ -46,6 +51,19 @@
                 <data android:scheme="content" android:mimeType="application/pdf" />
             </intent-filter>
         </activity>
+
+        <!-- Android asks for this page before it lets the user allow Health Connect. -->
+        <activity android:name=".HealthPrivacyActivity" android:exported="false" />
+        <activity-alias
+            android:name=".HealthPermissionUsage"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".HealthPrivacyActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
 
         <service
             android:name=".timer.TimerService"

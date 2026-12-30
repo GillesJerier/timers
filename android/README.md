@@ -7,6 +7,7 @@ The app was first called Gorilla Timer: its package, its backup format and the A
 ## Features
 - **Training log:** sets are logged in the timer (load in kg, reps, RPE), filled in from the previous set or the last session. They stay on the phone, in a database. A block left half-way resumes at the next set.
 - **Progress:** best set, estimated 1RM (Epley, on sets of 10 reps or less at RPE 8 or more) and curve for each exercise, with a search; CSV exports; a summary at the end of each session.
+- **Sharing:** finished sessions go to Health Connect (Android 14 or newer, off by default), and a summary can be pasted in Strava.
 - **Backup:** everything in one file, by hand or automatically after each block, in a folder chosen once.
 - **Session timers:** each block of the day starts its own timer, already set: rests between sets (adjustable), EMOM, For Time with its rounds, ladders. The exercise to do shows under the clock. Blocks with lines the app doesn't understand get no timer.
 - **Training week:** share the weekly program PDF with the app (Android 15 or newer), pick the track, and the day's session is on the home screen. The PDF is read on the phone; lines the app doesn't understand are shown word for word.

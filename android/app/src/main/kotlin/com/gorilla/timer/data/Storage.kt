@@ -41,6 +41,8 @@ data class Settings(
     val halfway: Boolean = true,
     val oneMinuteLeft: Boolean = true,
     val minuteMarks: Boolean = true,
+    /** Send each finished session to Health Connect. */
+    val healthConnect: Boolean = false,
 ) {
     fun cueOptions() = CueOptions(
         countdownSeconds = countdownSeconds,

@@ -55,6 +55,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.rememberCoroutineScope
 import com.gorilla.timer.data.Backup
 import com.gorilla.timer.data.Backups
+import com.gorilla.timer.data.HealthConnect
 import com.gorilla.timer.data.TrainingLog
 import com.gorilla.timer.core.trainingCsv
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +71,7 @@ import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(storage: Storage, backups: Backups, log: TrainingLog, onBack: () -> Unit) {
+fun SettingsScreen(storage: Storage, backups: Backups, log: TrainingLog, health: HealthConnect, onBack: () -> Unit) {
     val s by storage.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val player = remember { CuePlayer(context, storage) }
@@ -196,6 +197,9 @@ fun SettingsScreen(storage: Storage, backups: Backups, log: TrainingLog, onBack:
                 enabled = sets.isNotEmpty() || times.isNotEmpty(),
                 modifier = Modifier.padding(vertical = 8.dp),
             ) { Text("Export all history") }
+
+            Section("Sharing")
+            HealthConnectSwitch(storage, health) { "Send each finished session" }
 
             Section("Backup")
             AutoBackupSection(backups)

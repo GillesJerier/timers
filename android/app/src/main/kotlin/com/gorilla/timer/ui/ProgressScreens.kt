@@ -72,11 +72,16 @@ import com.gorilla.timer.core.curve
 import com.gorilla.timer.core.exerciseKey
 import com.gorilla.timer.core.formatClock
 import com.gorilla.timer.core.search
+import com.gorilla.timer.core.sessionNotes
 import com.gorilla.timer.core.sessionSummary
+import com.gorilla.timer.core.sessionTimeline
 import com.gorilla.timer.core.text
 import com.gorilla.timer.core.title
 import com.gorilla.timer.core.trainingCsv
+import com.gorilla.timer.core.workoutText
+import com.gorilla.timer.data.HealthConnect
 import com.gorilla.timer.data.HistoryEntry
+import com.gorilla.timer.data.Storage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -295,12 +300,17 @@ fun SessionDoneScreen(
     history: List<HistoryEntry>,
     sets: List<LoggedSet>,
     times: List<RoundTime>,
+    storage: Storage,
+    health: HealthConnect,
     onProgress: (String) -> Unit,
     onDone: () -> Unit,
 ) {
     val summary = remember(sets, times, day) { sessionSummary(day.date, week.track, sets, times) }
-    val total = remember(history, day) {
-        val blocks = history.filter { it.workout.section?.date == day.date && it.workout.section?.track == week.track }
+    val blocks = remember(history, day) { history.filter { it.workout.section?.date == day.date && it.workout.section?.track == week.track } }
+    val session = remember(blocks, sets) {
+        sessionTimeline(day.date, week.track, sets, blocks.minOfOrNull { it.startedAtEpochMs }, blocks.maxOfOrNull { it.startedAtEpochMs + it.workMs })
+    }
+    val total = remember(blocks) {
         if (blocks.isEmpty()) null else {
             val fromStartToEnd = blocks.maxOf { it.startedAtEpochMs + it.workMs } - blocks.minOf { it.startedAtEpochMs }
             // A block done hours later isn't one long session.
@@ -345,6 +355,15 @@ fun SessionDoneScreen(
                     Icon(Glyphs.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(20.dp))
                 }
             }
+            Spacer(Modifier.height(16.dp))
+            ShareSession(
+                storage, health,
+                id = "gorilla-${week.track}-${day.date}",
+                title = "${day.title} · Week ${week.week} Day ${day.day}",
+                notes = remember(sets, times, day) { sessionNotes(day.date, week.track, sets, times) },
+                text = remember(sets, day) { workoutText(day.date, week.track, sets) },
+                session = session,
+            )
             Spacer(Modifier.height(16.dp))
         }
         PillButton("Done", onClick = onDone, style = PillStyle.Brand, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
