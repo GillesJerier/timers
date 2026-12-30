@@ -1,10 +1,12 @@
 package com.gorilla.timer.ui
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,35 +15,20 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,7 +49,6 @@ import com.gorilla.timer.data.Preset
 import com.gorilla.timer.data.Storage
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SetupScreen(
     workout: Workout,
@@ -77,32 +63,26 @@ fun SetupScreen(
     val scope = rememberCoroutineScope()
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(modeTitle(workout.type)) },
-                navigationIcon = {
-                    RoundIconButton(Glyphs.ChevronLeft, "Back", onBack, outlined = false)
-                },
-            )
-        },
+        containerColor = Color.Transparent,
+        contentColor = Ink,
+        topBar = { ScreenBar(modeTitle(workout.type), onBack) },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Row(
-                Modifier.fillMaxWidth().padding(16.dp).padding(bottom = 8.dp),
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(
+                PillButton(
+                    if (presetId == null) "Save preset" else "Update preset",
+                    icon = Glyphs.Bookmark,
                     onClick = { naming = true },
-                    modifier = Modifier.weight(1f).height(56.dp),
-                ) {
-                    Icon(Icons.Filled.Save, contentDescription = null)
-                    Spacer(Modifier.size(8.dp))
-                    Text(if (presetId == null) "Save preset" else "Update preset")
-                }
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.weight(1.25f),
+                )
                 PillButton(
                     text = "Start",
                     icon = Glyphs.Play,
-                    style = PillStyle.Brand,
+                    style = PillStyle.Primary,
                     onClick = { onStart(workout) },
                     enabled = workout.blocks.isNotEmpty(),
                     modifier = Modifier.weight(1f),
@@ -123,18 +103,19 @@ fun SetupScreen(
                 MixEditor(workout.blocks) { onChange(workout.copy(blocks = it), presetId) }
             } else {
                 workout.blocks.firstOrNull()?.let { block ->
-                    BlockEditor(block) { onChange(workout.copy(blocks = listOf(it)), presetId) }
+                    if (block is Block.Intervals) BlockEditor(block) { onChange(workout.copy(blocks = listOf(it)), presetId) }
+                    else GlassRows(Modifier.padding(top = 8.dp)) { BlockEditor(block) { onChange(workout.copy(blocks = listOf(it)), presetId) } }
                 }
             }
 
-            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             // The get-ready countdown is a setting (Settings > Timer), not part of the workout:
             // the total shown here is the workout itself.
             val total = workout.copy(prepSeconds = 0).plannedDurationMs()
             Text(
                 if (total != null) "Total: ${formatClock(total)}" else "Total: open (ends when you tap Finish)",
                 style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(vertical = 12.dp),
+                color = Ink,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
             )
         }
     }
@@ -228,14 +209,11 @@ private fun BlockEditor(block: Block, onChange: (Block) -> Unit) {
 
 @Composable
 private fun IntervalsEditor(block: Block.Intervals, onChange: (Block) -> Unit) {
-    NumberRow("Rounds", block.rounds, { onChange(block.copy(rounds = it)) })
+    GlassRows(Modifier.padding(vertical = 8.dp)) { NumberRow("Rounds", block.rounds, { onChange(block.copy(rounds = it)) }) }
     block.items.forEachIndexed { i, item ->
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        ) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).glass()) {
+            Column(Modifier.padding(vertical = 8.dp)) {
+                Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = item.label,
                         onValueChange = { v -> onChange(block.copy(items = block.items.replace(i, item.copy(label = v.take(30))))) },
@@ -243,16 +221,18 @@ private fun IntervalsEditor(block: Block.Intervals, onChange: (Block) -> Unit) {
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(
+                    RoundIconButton(
+                        Glyphs.Trash, "Delete interval",
                         onClick = { onChange(block.copy(items = block.items.filterIndexed { j, _ -> j != i })) },
                         enabled = block.items.size > 1,
-                    ) { Icon(Icons.Filled.Delete, contentDescription = "Delete interval") }
+                        style = IconStyle.Bare,
+                    )
                 }
                 SegmentedControl(
                     options = listOf("Work", "Rest"),
                     selected = if (item.rest) 1 else 0,
                     onSelect = { sel -> onChange(block.copy(items = block.items.replace(i, item.copy(rest = sel == 1)))) },
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 )
                 DurationRow("Duration", item.seconds, { s ->
                     onChange(block.copy(items = block.items.replace(i, item.copy(seconds = s))))
@@ -260,16 +240,15 @@ private fun IntervalsEditor(block: Block.Intervals, onChange: (Block) -> Unit) {
             }
         }
     }
-    OutlinedButton(
+    PillButton(
+        "Add interval",
         onClick = {
             val rest = block.items.lastOrNull()?.rest == false
             onChange(block.copy(items = block.items + IntervalItem(if (rest) "Rest" else "Work", if (rest) 20 else 40, rest)))
         },
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-    ) {
-        Icon(Icons.Filled.Add, contentDescription = null)
-        Text("Add interval")
-    }
+        icon = Glyphs.Plus, height = 48.dp,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+    )
 }
 
 private fun <T> List<T>.replace(index: Int, value: T): List<T> = mapIndexed { i, v -> if (i == index) value else v }
@@ -294,27 +273,19 @@ private fun blockTitle(block: Block) = when (block) {
 @Composable
 private fun MixEditor(blocks: List<Block>, onChange: (List<Block>) -> Unit) {
     blocks.forEachIndexed { i, block ->
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        ) {
-            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.fillMaxWidth().padding(vertical = 6.dp).glass()) {
+            // Intervals bring their own cards, set in from this one.
+            Column(Modifier.padding(vertical = 8.dp, horizontal = if (block is Block.Intervals) 8.dp else 0.dp)) {
+                Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "${i + 1}. ${blockTitle(block)}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = { onChange(blocks.move(i, i - 1)) }, enabled = i > 0) {
-                        Icon(Icons.Filled.ArrowUpward, contentDescription = "Move up")
-                    }
-                    IconButton(onClick = { onChange(blocks.move(i, i + 1)) }, enabled = i < blocks.lastIndex) {
-                        Icon(Icons.Filled.ArrowDownward, contentDescription = "Move down")
-                    }
-                    IconButton(onClick = { onChange(blocks.filterIndexed { j, _ -> j != i }) }) {
-                        Icon(Icons.Filled.Close, contentDescription = "Remove part")
-                    }
+                    RoundIconButton(Glyphs.ArrowUp, "Move up", { onChange(blocks.move(i, i - 1)) }, enabled = i > 0, style = IconStyle.Bare)
+                    RoundIconButton(Glyphs.ArrowDown, "Move down", { onChange(blocks.move(i, i + 1)) }, enabled = i < blocks.lastIndex, style = IconStyle.Bare)
+                    RoundIconButton(Glyphs.Close, "Remove part", { onChange(blocks.filterIndexed { j, _ -> j != i }) }, style = IconStyle.Bare)
                 }
                 BlockEditor(block) { onChange(blocks.replace(i, it)) }
             }
@@ -322,10 +293,7 @@ private fun MixEditor(blocks: List<Block>, onChange: (List<Block>) -> Unit) {
     }
     var menu by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton(onClick = { menu = true }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-            Icon(Icons.Filled.Add, contentDescription = null)
-            Text("Add part")
-        }
+        PillButton("Add part", onClick = { menu = true }, icon = Glyphs.Plus, height = 48.dp, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             listOf(
                 "AMRAP" to Block.Amrap(),

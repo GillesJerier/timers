@@ -1,13 +1,15 @@
 package com.gorilla.timer.ui
 
+import com.gorilla.timer.core.AmountUnit
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.ui.graphics.Brush
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,9 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -43,7 +43,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -128,7 +127,7 @@ private fun Context.writeText(uri: Uri, text: String): Boolean =
 fun ProgressScreen(sets: List<LoggedSet>, exercise: String?, onChoose: () -> Unit, onBack: () -> Unit) {
     val all = remember(sets) { sets.byExercise() }
     val shown = remember(all, exercise) { if (exercise == null) all.firstOrNull() else all.find { it.key == exerciseKey(exercise) } }
-    Column(Modifier.fillMaxSize().background(Ground)) {
+    Column(Modifier.fillMaxSize()) {
         ScreenBar("Progress", onBack)
         if (shown == null) {
             Text(
@@ -149,44 +148,38 @@ private fun ExerciseDetail(exercise: ExerciseProgress, onChoose: () -> Unit) {
     val export = rememberCsvExport { trainingCsv(exercise.sessions.flatMap { it.sets }) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        val shape = RoundedCornerShape(16.dp)
         Row(
-            Modifier.fillMaxWidth().clip(shape).border(1.dp, LineStrong, shape)
+            Modifier.fillMaxWidth().glass()
                 .clickable(role = Role.Button, onClickLabel = "Choose another exercise", onClick = onChoose)
                 .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(exercise.name, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
-            Icon(Glyphs.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(20.dp))
+            Icon(Glyphs.ChevronDown, contentDescription = null, tint = InkMuted, modifier = Modifier.size(20.dp))
         }
-        Row(verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                Text("BEST SET", style = PhaseLabelStyle, color = Ink)
-                Text(exercise.best.shortText(), style = ClockStyle.copy(fontSize = 36.sp, lineHeight = 44.sp), color = Ink)
-            }
-            if (oneRepMax != null) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("$oneRepMax kg", style = ClockStyle.copy(fontSize = 24.sp, lineHeight = 30.sp), color = Ink)
-                    Text("Estimated 1RM", style = MaterialTheme.typography.bodySmall, color = InkMuted)
-                }
-            }
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val best = exercise.best
+            val kg = best.entry.loadKg?.takeIf { it > 0 && best.unit == AmountUnit.REPS && best.entry.amount != null }
+            val card = Modifier.weight(1f).fillMaxHeight()
+            if (kg != null) StatCard(Glyphs.Trophy, "Best set · ${best.entry.amount} reps", "$kg", "kg", card)
+            else StatCard(Glyphs.Trophy, "Best set", best.shortText(), "", card)
+            if (oneRepMax != null) StatCard(Glyphs.Chart, "Estimated 1RM", "$oneRepMax", "kg", card)
         }
         if (curve.points.size > 1) {
-            Column {
-                Text(curve.title.uppercase(), style = PhaseLabelStyle, color = Ink)
+            Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
+                Text(curve.title.uppercase(), style = LabelStyle, color = InkMuted)
                 Spacer(Modifier.height(12.dp))
                 Curve(curve)
             }
         } else {
-            Text("The curve starts with the second session.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+            Text("The curve starts with the second session.", style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(horizontal = 4.dp))
         }
-        Column {
-            exercise.sessions.asReversed().forEachIndexed { i, session ->
-                if (i > 0) HorizontalDivider(color = LineFaint)
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(day(session.date), style = MaterialTheme.typography.bodyMedium, color = InkMuted, modifier = Modifier.width(96.dp))
+        GlassRows {
+            exercise.sessions.asReversed().forEach { session ->
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(day(session.date), style = MaterialTheme.typography.bodyMedium, color = InkMuted, modifier = Modifier.width(88.dp))
                     Column(Modifier.weight(1f)) {
                         Text(session.best.shortText(), style = MaterialTheme.typography.titleMedium, color = Ink)
                         if (session.sets.size > 1) {
@@ -199,7 +192,7 @@ private fun ExerciseDetail(exercise: ExerciseProgress, onChoose: () -> Unit) {
         }
         PillButton("Export this exercise", onClick = {
             export("gorilla-training-${exercise.key.replace(Regex("[^a-z0-9]+"), "-").trim('-')}.csv")
-        }, modifier = Modifier.fillMaxWidth())
+        }, icon = Glyphs.Share, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -227,26 +220,42 @@ private fun Curve(curve: ProgressCurve) {
             return Offset(x, bottom - (bottom - top) * share)
         }
         listOf(top - 8.dp.toPx(), (top + bottom) / 2, bottom + 8.dp.toPx()).forEach { y ->
-            drawLine(LineFaint, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+            drawLine(ChartGrid, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
         }
         val path = Path().apply {
-            points.indices.forEach { i -> at(i).let { if (i == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
+            points.indices.forEach { i ->
+                val p = at(i)
+                if (i == 0) moveTo(p.x, p.y) else {
+                    // Smooth, and flat at each point: the curve never goes above a real value.
+                    val from = at(i - 1)
+                    val middle = (from.x + p.x) / 2
+                    cubicTo(middle, from.y, middle, p.y, p.x, p.y)
+                }
+            }
         }
-        drawPath(path, GorillaOrange, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val area = Path().apply {
+            addPath(path)
+            lineTo(at(points.lastIndex).x, bottom + 8.dp.toPx())
+            lineTo(at(0).x, bottom + 8.dp.toPx())
+            close()
+        }
+        drawPath(area, Brush.verticalGradient(listOf(Lime.copy(alpha = 0.22f), Lime.copy(alpha = 0f)), startY = top, endY = bottom + 8.dp.toPx()))
+        drawPath(path, Lime, style = Stroke(2.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
 
         val last = points.lastIndex
         val few = points.size <= 6
         val highest = points.indexOfLast { it.value == max }
         points.indices.forEach { i ->
             val p = at(i)
-            drawCircle(if (i == last) GlowHead else GorillaOrange, (if (i == last) 6 else 4).dp.toPx(), p)
+            drawCircle(Mint, 3.5.dp.toPx(), p)
+            if (i == highest) drawCircle(Record, 8.dp.toPx(), p, style = Stroke(2.dp.toPx()))
             fun label(text: String, style: TextStyle, y: (Int) -> Float) {
                 val t = measurer.measure(text, style)
                 val x = (p.x - t.size.width / 2f).coerceIn(0f, (size.width - t.size.width).coerceAtLeast(0f))
                 drawText(t, topLeft = Offset(x, y(t.size.height)))
             }
             // The highest may sit right next to an end: one label is enough there.
-            if (few || i == 0 || i == last || (i == highest && i > 1 && i < last - 1)) label("${points[i].value}", valueStyle) { h -> p.y - 8.dp.toPx() - h }
+            if (few || i == 0 || i == last || (i == highest && i > 1 && i < last - 1)) label("${points[i].value}", valueStyle) { h -> p.y - (if (i == highest) 12 else 8).dp.toPx() - h }
             if (i == 0 || i == last || (few && size.width / points.size > 56.dp.toPx())) label(LocalDate.parse(points[i].date).short(), dateStyle) { h -> size.height - h }
         }
     }
@@ -258,7 +267,7 @@ fun ExercisesScreen(sets: List<LoggedSet>, onPick: (String) -> Unit, onBack: () 
     val all = remember(sets) { sets.byExercise() }
     var query by rememberSaveable { mutableStateOf("") }
     val found = remember(all, query) { all.search(query) }
-    Column(Modifier.fillMaxSize().background(Ground).imePadding()) {
+    Column(Modifier.fillMaxSize().imePadding()) {
         ScreenBar("Choose an exercise", onBack)
         OutlinedTextField(
             value = query,
@@ -266,11 +275,11 @@ fun ExercisesScreen(sets: List<LoggedSet>, onPick: (String) -> Unit, onBack: () 
             placeholder = { Text("Search exercises") },
             leadingIcon = { Icon(Glyphs.Search, contentDescription = null, modifier = Modifier.size(22.dp)) },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = CardShape,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
         Text(
-            if (query.isBlank()) "RECENT" else "RESULTS", style = PhaseLabelStyle, color = InkMuted,
+            if (query.isBlank()) "RECENT" else "RESULTS", style = LabelStyle, color = InkMuted,
             modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp),
         )
         if (found.isEmpty()) {
@@ -279,7 +288,8 @@ fun ExercisesScreen(sets: List<LoggedSet>, onPick: (String) -> Unit, onBack: () 
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
             items(found, key = { it.key }) { e ->
                 Row(
-                    Modifier.fillMaxWidth().clickable(role = Role.Button) { onPick(e.name) }.heightIn(min = 68.dp).padding(vertical = 8.dp),
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp).glass()
+                        .clickable(role = Role.Button) { onPick(e.name) }.heightIn(min = 68.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -293,7 +303,6 @@ fun ExercisesScreen(sets: List<LoggedSet>, onPick: (String) -> Unit, onBack: () 
                     }
                     Icon(Glyphs.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.padding(start = 8.dp).size(20.dp))
                 }
-                HorizontalDivider(color = LineFaint)
             }
         }
     }
@@ -342,44 +351,37 @@ fun SessionDoneScreen(
         }
     }
     val best = summary.best
-    Column(Modifier.fillMaxSize().background(Ground).statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 16.dp)) {
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(32.dp))
-            Text("DONE!", style = ClockStyle.copy(fontSize = 44.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold), color = Ink)
+            Text("Done!", style = BigTitleStyle.copy(fontSize = 34.sp, lineHeight = 40.sp), color = Ink, modifier = Modifier.padding(top = 24.dp))
             Text(
                 "${day.title} · Week ${week.week} Day ${day.day}", style = MaterialTheme.typography.bodySmall, color = InkMuted,
-                textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp),
+                textAlign = TextAlign.Center,
             )
-            if (total != null) {
-                Text(formatClock(total), style = ClockStyle.copy(fontSize = 64.sp, lineHeight = 72.sp), color = Ink, modifier = Modifier.padding(top = 18.dp))
-                Text("TOTAL TIME", style = PhaseLabelStyle, color = GorillaOrange)
-            }
-            Spacer(Modifier.height(24.dp))
+            if (total != null) TotalCard(total)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Figure("${summary.setsLogged}", if (summary.setsLogged == 1) "set logged" else "sets logged", Modifier.weight(1f))
                 if (summary.volumeKg > 0) Figure(NumberFormat.getIntegerInstance(Locale.US).format(summary.volumeKg), "kg lifted", Modifier.weight(1f))
                 summary.conditioningMs?.let { Figure(formatClock(it), "conditioning", Modifier.weight(1f)) }
             }
             if (best != null) {
-                Spacer(Modifier.height(24.dp))
-                val shape = RoundedCornerShape(28.dp)
                 Row(
-                    Modifier.fillMaxWidth().clip(shape).background(Surface1).border(1.dp, LineFaint, shape)
+                    Modifier.fillMaxWidth().glass()
                         .clickable(role = Role.Button, onClickLabel = "See progress") { onProgress(best.exercise) }.padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (summary.isRecord) "NEW BEST SET" else "BEST SET", style = PhaseLabelStyle, color = GorillaOrange)
-                        Text(best.shortText(), style = MaterialTheme.typography.titleLarge, color = Ink, modifier = Modifier.padding(top = 4.dp))
+                        Text(if (summary.isRecord) "NEW BEST SET" else "BEST SET", style = LabelStyle, color = Record)
+                        Text(best.shortText(), style = ValueStyle.copy(fontSize = 26.sp, lineHeight = 32.sp), color = Ink, modifier = Modifier.padding(top = 4.dp))
                         Text(best.exercise, style = MaterialTheme.typography.bodySmall, color = InkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     Icon(Glyphs.ChevronRight, contentDescription = null, tint = InkMuted, modifier = Modifier.size(20.dp))
                 }
             }
-            Spacer(Modifier.height(16.dp))
             day.sections.forEach { section ->
                 val ref = blocks.find { it.workout.section?.letter == section.letter }?.workout?.section
                 if (ref != null) BlockLoads(section, ref, loads, women, log)
@@ -392,7 +394,7 @@ fun SessionDoneScreen(
             )
             Spacer(Modifier.height(16.dp))
         }
-        PillButton("Done", onClick = onDone, style = PillStyle.Brand, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
+        PillButton("Done", onClick = onDone, style = PillStyle.Primary, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
     }
 }
 
@@ -402,8 +404,8 @@ private fun BlockLoads(section: ProgramSection, ref: SectionRef, loads: List<Log
     val context = LocalContext.current
     val exercises = remember(section, women) { section.loadable(women) }
     if (exercises.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-        Text("${section.title} loads".uppercase(), style = PhaseLabelStyle, color = Ink)
+    Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
+        Text("${section.title} loads".uppercase(), style = LabelStyle, color = InkMuted)
         Text(
             "Optional. Change them if yours were different, or if you added weight.",
             style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(top = 4.dp),
@@ -422,8 +424,8 @@ private fun BlockLoads(section: ProgramSection, ref: SectionRef, loads: List<Log
 
 @Composable
 private fun Figure(value: String, label: String, modifier: Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = ClockStyle.copy(fontSize = 26.sp, lineHeight = 32.sp), color = Ink, maxLines = 1)
-        Text(label, style = MaterialTheme.typography.bodySmall, color = InkMuted, textAlign = TextAlign.Center)
+    Column(modifier.glass().padding(horizontal = 6.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = ValueStyle.copy(fontSize = 22.sp, lineHeight = 28.sp), color = Ink, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = InkMuted, textAlign = TextAlign.Center, maxLines = 1)
     }
 }

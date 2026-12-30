@@ -1,5 +1,7 @@
 package com.gorilla.timer
 
+import androidx.activity.SystemBarStyle
+import android.graphics.Color
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -24,7 +26,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The app is always dark, whatever the phone's theme: light icons in the system bars.
+        val dark = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(dark, dark)
         // Not when the screen is rebuilt: the same PDF would be imported a second time.
         if (savedInstanceState == null) sharedPdf.value = pdfOf(intent)
         val app = application as GorillaApp

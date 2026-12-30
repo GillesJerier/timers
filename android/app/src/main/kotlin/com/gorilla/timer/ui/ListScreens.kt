@@ -1,5 +1,12 @@
 package com.gorilla.timer.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,21 +17,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,31 +39,26 @@ import com.gorilla.timer.data.Storage
 import java.text.DateFormat
 import java.util.Date
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ListScaffold(
     title: String,
     onBack: () -> Unit,
-    actions: @Composable () -> Unit = {},
-    content: @Composable (PaddingValues) -> Unit,
+    action: @Composable () -> Unit = { Spacer(Modifier.width(48.dp)) },
+    content: @Composable () -> Unit,
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(title, fontWeight = FontWeight.Black) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
-                },
-                actions = { actions() },
-            )
-        },
-        content = content,
-    )
+    Column(Modifier.fillMaxSize()) {
+        ScreenBar(title, onBack, action)
+        content()
+    }
 }
 
 @Composable
-private fun EmptyMessage(text: String, padding: PaddingValues) {
-    Box(Modifier.fillMaxSize().padding(padding).padding(32.dp), contentAlignment = Alignment.Center) {
+private fun listPadding() =
+    PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding())
+
+@Composable
+private fun EmptyMessage(text: String) {
+    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
         Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -77,22 +67,18 @@ private fun EmptyMessage(text: String, padding: PaddingValues) {
 fun PresetsScreen(storage: Storage, onBack: () -> Unit, onEdit: (Preset) -> Unit, onStart: (Preset) -> Unit) {
     val presets by storage.presets.collectAsStateWithLifecycle()
     var toDelete by remember { mutableStateOf<Preset?>(null) }
-    ListScaffold("Presets", onBack) { padding ->
+    ListScaffold("Presets", onBack) {
         if (presets.isEmpty()) {
-            EmptyMessage("No presets yet.\nSet up a workout and tap \"Save preset\".", padding)
+            EmptyMessage("No presets yet.\nSet up a workout and tap \"Save preset\".")
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = listPadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize(),
             ) {
                 items(presets, key = { it.id }) { preset ->
-                    Card(
-                        onClick = { onEdit(preset) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.fillMaxWidth().glass().clickable(role = Role.Button) { onEdit(preset) }) {
+                        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(preset.workout.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Text(
@@ -104,8 +90,8 @@ fun PresetsScreen(storage: Storage, onBack: () -> Unit, onEdit: (Preset) -> Unit
                                     Text("Total ${formatClock(it)}", style = MaterialTheme.typography.bodySmall)
                                 }
                             }
-                            IconButton(onClick = { toDelete = preset }) { Icon(Icons.Filled.Delete, contentDescription = "Delete") }
-                            FilledIconButton(onClick = { onStart(preset) }) { Icon(Icons.Filled.PlayArrow, contentDescription = "Start") }
+                            RoundIconButton(Glyphs.Trash, "Delete", { toDelete = preset }, style = IconStyle.Bare)
+                            RoundIconButton(Glyphs.Play, "Start", { onStart(preset) }, style = IconStyle.Outlined)
                         }
                     }
                 }
@@ -126,26 +112,22 @@ fun HistoryScreen(storage: Storage, onBack: () -> Unit) {
     val format = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     ListScaffold(
         "History", onBack,
-        actions = {
-            if (history.isNotEmpty()) {
-                IconButton(onClick = { confirmClear = true }) { Icon(Icons.Filled.DeleteSweep, contentDescription = "Clear history") }
-            }
+        action = {
+            if (history.isNotEmpty()) RoundIconButton(Glyphs.Trash, "Clear history", { confirmClear = true })
+            else Spacer(Modifier.width(48.dp))
         },
-    ) { padding ->
+    ) {
         if (history.isEmpty()) {
-            EmptyMessage("No workouts yet.\nFinished workouts appear here.", padding)
+            EmptyMessage("No workouts yet.\nFinished workouts appear here.")
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(16.dp),
+                contentPadding = listPadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxSize().padding(padding),
+                modifier = Modifier.fillMaxSize(),
             ) {
                 items(history, key = { it.id }) { entry ->
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.fillMaxWidth().glass()) {
+                        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(format.format(Date(entry.startedAtEpochMs)), style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -162,9 +144,7 @@ fun HistoryScreen(storage: Storage, onBack: () -> Unit) {
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
-                            IconButton(onClick = { storage.deleteHistory(entry.id) }) {
-                                Icon(Icons.Filled.Delete, contentDescription = "Delete")
-                            }
+                            RoundIconButton(Glyphs.Trash, "Delete", { storage.deleteHistory(entry.id) }, style = IconStyle.Bare)
                         }
                     }
                 }

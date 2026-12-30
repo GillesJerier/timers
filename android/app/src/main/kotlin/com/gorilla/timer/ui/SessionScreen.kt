@@ -1,5 +1,8 @@
 package com.gorilla.timer.ui
 
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.draw.clip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,12 +39,10 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.gorilla.timer.core.Block
 import com.gorilla.timer.core.LoggedSet
 import com.gorilla.timer.core.ProgramDay
@@ -64,18 +64,16 @@ import com.gorilla.timer.core.title
 import com.gorilla.timer.data.HistoryEntry
 import com.gorilla.timer.data.TrainingLog
 
-val BigTitleStyle = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.ExtraBold, fontSize = 28.sp, lineHeight = 34.sp)
-
-/** Back button and centred title. */
+/** Back button, centred title, and an action when the screen has one. */
 @Composable
-fun ScreenBar(title: String, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        RoundIconButton(Glyphs.ChevronLeft, "Back", onBack, outlined = false)
+fun ScreenBar(title: String, onBack: () -> Unit, action: @Composable () -> Unit = { Spacer(Modifier.width(48.dp)) }) {
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        RoundIconButton(Glyphs.ChevronLeft, "Back", onBack)
         Text(
-            title, style = MaterialTheme.typography.titleMedium, color = Ink, textAlign = TextAlign.Center,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            title, style = BarTitleStyle, color = Ink, textAlign = TextAlign.Center,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
         )
-        Spacer(Modifier.width(48.dp))
+        action()
     }
 }
 
@@ -109,10 +107,10 @@ fun SessionScreen(
     }
     val next = day.sections.firstOrNull { it.letter in timers && it.letter !in done && it != skipped }
 
-    Column(Modifier.fillMaxSize().background(Ground)) {
+    Column(Modifier.fillMaxSize()) {
         ScreenBar(day.localDate.long(), onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-            Text("Week ${week.week} Day ${day.day}".uppercase(), style = PhaseLabelStyle, color = GorillaOrange)
+            Text("Week ${week.week} Day ${day.day}".uppercase(), style = LabelStyle, color = Lime, modifier = Modifier.padding(top = 8.dp))
             Text(title, style = BigTitleStyle, color = Ink, modifier = Modifier.padding(top = 6.dp))
             Text(
                 listOfNotNull(week.track, minutes?.let { "$it min" }).joinToString(" · "),
@@ -130,9 +128,11 @@ fun SessionScreen(
                 )
                 if (skipped != null) {
                     if (skippable.size > 1) {
-                        SettingRow("Skip", skipped.title, valueIsWord = true, onClick = {
-                            onChoices(choices.copy(skip = skippable[(skippable.indexOf(skipped) + 1) % skippable.size].letter))
-                        })
+                        GlassRows(Modifier.padding(top = 12.dp)) {
+                            SettingRow("Skip", skipped.title, valueIsWord = true, onClick = {
+                                onChoices(choices.copy(skip = skippable[(skippable.indexOf(skipped) + 1) % skippable.size].letter))
+                            })
+                        }
                     } else {
                         Text(
                             "${skipped.title} is skipped, as the program suggests.",
@@ -140,28 +140,29 @@ fun SessionScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(16.dp))
             }
-            day.sections.forEachIndexed { i, section ->
-                if (i > 0) HorizontalDivider(color = LineFaint)
-                SectionRow(
-                    section,
-                    timer = timers[section.letter]?.takeIf { section != skipped },
-                    done = section.letter in done,
-                    skipped = section == skipped,
-                    enabled = !timerRunning,
-                    sets = sets,
-                    log = log,
-                    rounds = choices.rounds[section.letter],
-                    onRounds = { onChoices(choices.copy(rounds = choices.rounds + (section.letter to it))) },
-                    onStart = onStart,
-                )
+            GlassRows {
+                day.sections.forEach { section ->
+                    SectionRow(
+                        section,
+                        timer = timers[section.letter]?.takeIf { section != skipped },
+                        done = section.letter in done,
+                        skipped = section == skipped,
+                        enabled = !timerRunning,
+                        sets = sets,
+                        log = log,
+                        rounds = choices.rounds[section.letter],
+                        onRounds = { onChoices(choices.copy(rounds = choices.rounds + (section.letter to it))) },
+                        onStart = onStart,
+                    )
+                }
             }
             Spacer(Modifier.height(24.dp))
         }
         Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp)) {
             if (timerRunning) {
-                PillButton("Back to the timer", onClick = onResume, icon = Glyphs.Play, style = PillStyle.Inverse, modifier = Modifier.fillMaxWidth())
+                PillButton("Back to the timer", onClick = onResume, icon = Glyphs.Play, style = PillStyle.Primary, modifier = Modifier.fillMaxWidth())
             } else if (next != null) {
                 Text(
                     "${next.letter} · ${next.title}", style = MaterialTheme.typography.bodySmall, color = InkMuted,
@@ -174,10 +175,10 @@ fun SessionScreen(
                         else -> "Next block"
                     },
                     onClick = { timers[next.letter]?.let(onStart) },
-                    icon = Glyphs.Play, style = PillStyle.Brand, modifier = Modifier.fillMaxWidth(),
+                    icon = Glyphs.Play, style = PillStyle.Primary, modifier = Modifier.fillMaxWidth(),
                 )
             } else if (done.isNotEmpty()) {
-                PillButton("Finish session", onClick = onSummary, icon = Glyphs.Check, style = PillStyle.Brand, modifier = Modifier.fillMaxWidth())
+                PillButton("Finish session", onClick = onSummary, icon = Glyphs.Check, style = PillStyle.Primary, modifier = Modifier.fillMaxWidth())
             }
         }
     }
@@ -201,22 +202,22 @@ private fun SectionRow(
         listOfNotNull(section.maxMinutes?.let { "$it min" }, section.summary().takeIf { it.isNotEmpty() }).joinToString(" · ")
     }
     val progress = remember(timer, sets) { timer?.setProgress(sets)?.takeIf { it.first > 0 } }
-    Column(Modifier.alpha(if (skipped) 0.35f else 1f)) {
+    Column(Modifier.alpha(if (skipped) 0.4f else 1f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
-                Modifier.weight(1f).heightIn(min = 64.dp)
+                Modifier.weight(1f).heightIn(min = 68.dp)
                     .clickable(role = Role.Button) { open = !open }
                     .semantics {
                         stateDescription = listOfNotNull("Done".takeIf { done }, "Skipped".takeIf { skipped }, if (open) "Expanded" else "Collapsed").joinToString(", ")
                     }
-                    .padding(vertical = 8.dp),
+                    .padding(start = 16.dp, top = 12.dp, bottom = 12.dp, end = if (timer == null) 16.dp else 0.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(36.dp).border(1.dp, if (done) GorillaOrange else LineStrong, CircleShape),
+                    Modifier.size(36.dp).clip(CircleShape).background(if (done) Lime else Glass2).border(1.dp, if (done) Lime else GlassBorder, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (done) Icon(Glyphs.Check, contentDescription = null, tint = GorillaOrange, modifier = Modifier.size(20.dp))
+                    if (done) Icon(Glyphs.Check, contentDescription = null, tint = OnLime, modifier = Modifier.size(20.dp))
                     else Text(section.letter, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = Ink)
                 }
                 Spacer(Modifier.width(12.dp))
@@ -224,7 +225,15 @@ private fun SectionRow(
                     Text(section.title, style = MaterialTheme.typography.titleMedium, color = Ink)
                     Text(summary, style = MaterialTheme.typography.bodySmall, color = InkMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (progress != null) {
-                        Text("${progress.first} of ${progress.second} sets logged", style = MaterialTheme.typography.bodySmall, color = GorillaOrange)
+                        if (progress.second <= 12) {
+                            SetTrack(
+                                progress.second, progress.first, currentLit = !done,
+                                modifier = Modifier.padding(top = 10.dp).widthIn(max = 220.dp)
+                                    .semantics { contentDescription = "${progress.first} of ${progress.second} sets logged" },
+                            )
+                        } else {
+                            Text("${progress.first} of ${progress.second} sets logged", style = MaterialTheme.typography.bodySmall, color = Lime)
+                        }
                     }
                 }
                 Spacer(Modifier.width(8.dp))
@@ -232,7 +241,8 @@ private fun SectionRow(
             }
             if (timer != null) {
                 Spacer(Modifier.width(8.dp))
-                RoundIconButton(Glyphs.Play, "Start the ${section.title} timer", { onStart(timer) }, enabled = enabled)
+                RoundIconButton(Glyphs.Play, "Start the ${section.title} timer", { onStart(timer) }, enabled = enabled, style = IconStyle.Outlined)
+                Spacer(Modifier.width(12.dp))
             }
         }
         AnimatedVisibility(open) {
@@ -253,7 +263,7 @@ private fun LoggedSets(timer: Workout, sets: List<LoggedSet>, log: TrainingLog) 
     val steps = timer.guide.first().steps
     val done = sets.filter { it.key.section == section }.map { it.key.round to it.key.step }.distinct()
     if (done.isEmpty()) return
-    Column(Modifier.fillMaxWidth().padding(start = 44.dp, bottom = 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 48.dp, bottom = 12.dp)) {
         done.forEach { (round, step) ->
             val lines = steps[((round - 1) * block.restSeconds.size + step) % steps.size]
             LoggedRow("${block.unit} $round", section, round, step, lines, sets, log)
@@ -265,7 +275,7 @@ private fun LoggedSets(timer: Workout, sets: List<LoggedSet>, log: TrainingLog) 
 @Composable
 private fun TimerChoice(section: ProgramSection, timer: Workout, rounds: Int?, onRounds: (Int) -> Unit) {
     val options = remember(section) { section.timerChoices() }
-    Column(Modifier.fillMaxWidth().padding(start = 48.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 64.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             "Timer: " + timer.blocks.joinToString(", then ") { it.describe() },
             style = MaterialTheme.typography.bodySmall, color = InkMuted,
@@ -291,7 +301,7 @@ private fun TimerChoice(section: ProgramSection, timer: Workout, rounds: Int?, o
 private fun SectionText(section: ProgramSection) {
     val focus = remember(section) { section.parse().content as? SectionContent.Focus }
     val lines = remember(section) { section.readableLines() }
-    Column(Modifier.fillMaxWidth().padding(start = 48.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(start = 64.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (focus != null) {
             Text(focus.movement, style = MaterialTheme.typography.titleMedium, color = Ink)
             Text(focus.cues, style = MaterialTheme.typography.bodyMedium, color = Ink)

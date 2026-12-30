@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,11 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -88,16 +83,16 @@ fun ImportScreen(uri: Uri, store: WeekStore, onBack: () -> Unit, onPick: () -> U
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Ground).navigationBarsPadding()) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
         ScreenBar("Import a week", onBack)
         when (val s = state) {
             ImportState.Reading -> Message {
-                CircularProgressIndicator(color = GorillaOrange, trackColor = RingTrack)
+                CircularProgressIndicator(color = Lime, trackColor = Track)
                 Text("Reading the PDF…", style = MaterialTheme.typography.bodyLarge, color = InkMuted)
             }
             is ImportState.Failed -> Message {
                 Text(s.message, style = MaterialTheme.typography.bodyLarge, color = Ink, textAlign = TextAlign.Center)
-                PillButton("Choose another PDF", onClick = onPick, style = PillStyle.Brand)
+                PillButton("Choose another PDF", onClick = onPick, style = PillStyle.Primary)
                 if (s.pdf != null) PillButton("Share the text read", onClick = { context.shareText(s.pdf) })
             }
             is ImportState.Ready -> Found(s.pdf, s.weeks, store) { week ->
@@ -134,8 +129,7 @@ private fun Found(pdf: PdfText, weeks: List<ProgramWeek>, store: WeekStore, onAd
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Surface1)
-                    .border(1.dp, LineFaint, RoundedCornerShape(28.dp)).padding(16.dp),
+                Modifier.fillMaxWidth().glass().padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Glyphs.Document, contentDescription = null, tint = InkMuted, modifier = Modifier.size(28.dp))
@@ -155,22 +149,19 @@ private fun Found(pdf: PdfText, weeks: List<ProgramWeek>, store: WeekStore, onAd
                     style = MaterialTheme.typography.bodySmall, color = InkMuted,
                 )
             }
-            SettingRow("Track", week.track, valueIsWord = true, onClick = { choosing = true })
-            Column {
-                training.forEach { day ->
-                    DayRow(day)
-                    HorizontalDivider(color = LineFaint)
+            GlassRows {
+                SettingRow("Track", week.track, valueIsWord = true, onClick = { choosing = true })
+                training.forEach { DayRow(it) }
+                if (recoveryDays.isNotEmpty()) {
+                    SwitchRow(
+                        "Recovery days", recovery, { recovery = it },
+                        description = recoveryDays.map { it.localDate.weekday() }.joinWithAnd(),
+                    )
                 }
-            }
-            if (recoveryDays.isNotEmpty()) {
-                SwitchRow(
-                    "Recovery days", recovery, { recovery = it },
-                    description = recoveryDays.map { it.localDate.weekday() }.joinWithAnd(),
-                )
             }
             if (issues.isEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Glyphs.Check, contentDescription = null, tint = GorillaOrange, modifier = Modifier.size(22.dp))
+                    Icon(Glyphs.Check, contentDescription = null, tint = Lime, modifier = Modifier.size(22.dp))
                     Spacer(Modifier.width(10.dp))
                     Text("Every line was read.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
                 }
@@ -203,7 +194,7 @@ private fun Found(pdf: PdfText, weeks: List<ProgramWeek>, store: WeekStore, onAd
             PillButton(
                 "Add to my week",
                 onClick = { onAdd(if (recovery) week else week.withoutRecovery()) },
-                style = PillStyle.Brand,
+                style = PillStyle.Primary,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -222,7 +213,7 @@ private fun Found(pdf: PdfText, weeks: List<ProgramWeek>, store: WeekStore, onAd
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(w.track, style = MaterialTheme.typography.bodyLarge, color = Ink, modifier = Modifier.weight(1f))
-                            if (w == week) Icon(Glyphs.Check, contentDescription = "Selected", tint = GorillaOrange, modifier = Modifier.size(22.dp))
+                            if (w == week) Icon(Glyphs.Check, contentDescription = "Selected", tint = Lime, modifier = Modifier.size(22.dp))
                         }
                     }
                 }
@@ -235,7 +226,7 @@ private fun Found(pdf: PdfText, weeks: List<ProgramWeek>, store: WeekStore, onAd
 @Composable
 private fun DayRow(day: ProgramDay) {
     val (title, blocks) = remember(day) { day.title to day.otherBlocks.joinToString(" · ") { it.title } }
-    Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(day.localDate.weekday(), style = MaterialTheme.typography.bodySmall, color = InkMuted)
             Text("${day.localDate.dayOfMonth}", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 20.sp), color = Ink)

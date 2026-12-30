@@ -1,5 +1,10 @@
 package com.gorilla.timer.ui
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -42,10 +47,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -58,23 +61,23 @@ import com.gorilla.timer.core.formatClock
 // Buttons
 // ---------------------------------------------------------------------------------------------
 
-enum class PillStyle { Default, Inverse, Brand }
+/** One [Primary] per screen: the thing to do now. The others are glass. */
+enum class PillStyle { Glass, Primary }
 
-/** The fully rounded button: START, PAUSE, RESUME, DONE, +1 ROUND. */
+/** The fully rounded button: Start, Skip rest, Done. */
 @Composable
 fun PillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    style: PillStyle = PillStyle.Default,
+    style: PillStyle = PillStyle.Glass,
     enabled: Boolean = true,
     height: Dp = 56.dp,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 32.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp),
     content: @Composable RowScope.() -> Unit,
 ) {
     val (container, onContainer) = when (style) {
-        PillStyle.Default -> Surface3 to Ink
-        PillStyle.Inverse -> Ink to Ground
-        PillStyle.Brand -> GorillaOrange to OnBrand
+        PillStyle.Glass -> Glass2 to Ink
+        PillStyle.Primary -> Lime to OnLime
     }
     Button(
         onClick = onClick,
@@ -83,9 +86,10 @@ fun PillButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = container,
             contentColor = onContainer,
-            disabledContainerColor = container.copy(alpha = 0.4f),
+            disabledContainerColor = container.copy(alpha = container.alpha * 0.4f),
             disabledContentColor = onContainer.copy(alpha = 0.4f),
         ),
+        border = if (style == PillStyle.Glass) BorderStroke(1.dp, GlassBorder) else null,
         contentPadding = contentPadding,
         modifier = modifier.height(height),
         content = content,
@@ -98,35 +102,67 @@ fun PillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    style: PillStyle = PillStyle.Default,
+    style: PillStyle = PillStyle.Glass,
     enabled: Boolean = true,
+    height: Dp = 56.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp),
 ) {
-    PillButton(onClick = onClick, modifier = modifier, style = style, enabled = enabled) {
+    PillButton(onClick = onClick, modifier = modifier, style = style, enabled = enabled, height = height, contentPadding = contentPadding) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text.uppercase(), style = ButtonLabelStyle, maxLines = 1)
+        Text(text, style = ButtonLabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-/** A round 48dp icon button, outlined with a hairline, or bare ("ghost") in top bars. */
+/** The round button of the action bar. The lime one shines while the timer runs. */
+@Composable
+fun RoundButton(icon: ImageVector, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = true, glowing: Boolean = false) {
+    Box(
+        modifier
+            .size(64.dp)
+            .then(
+                if (!glowing) Modifier else Modifier.drawBehind {
+                    val r = size.minDimension / 2 + 14.dp.toPx()
+                    drawCircle(Brush.radialGradient(0.6f to Lime.copy(alpha = 0.40f), 1f to Lime.copy(alpha = 0f), radius = r), radius = r)
+                },
+            )
+            .then(if (primary) Modifier.clip(CircleShape).background(Lime) else Modifier.glass(CircleShape, fill = Glass2))
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = contentDescription, tint = if (primary) OnLime else Ink, modifier = Modifier.size(28.dp))
+    }
+}
+
+/** Glass in top bars, [Outlined] to start or undo something, [Bare] for the arrows of the week. */
+enum class IconStyle { Glass, Outlined, Bare }
+
+/** A round 44dp icon button, a little larger to the touch. */
 @Composable
 fun RoundIconButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    outlined: Boolean = true,
+    style: IconStyle = IconStyle.Glass,
     enabled: Boolean = true,
 ) {
     Box(
         modifier
             .size(48.dp)
             .clip(CircleShape)
-            .then(if (outlined) Modifier.border(1.dp, LineStrong, CircleShape) else Modifier)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .alpha(if (enabled) 1f else 0.4f),
+            .alpha(if (enabled) 1f else 0.4f)
+            .padding(2.dp)
+            .then(
+                when (style) {
+                    IconStyle.Glass -> Modifier.glass(CircleShape)
+                    IconStyle.Outlined -> Modifier.border(1.dp, LineStrong, CircleShape)
+                    IconStyle.Bare -> Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = contentDescription, tint = Ink, modifier = Modifier.size(22.dp))
@@ -137,7 +173,7 @@ fun RoundIconButton(
 // Selection
 // ---------------------------------------------------------------------------------------------
 
-/** A pill track with a few exclusive options; replaces pairs of FilterChips. */
+/** A glass track with a few exclusive options. [lime] is for a value set during a workout. */
 @Composable
 fun SegmentedControl(
     options: List<String>,
@@ -146,11 +182,13 @@ fun SegmentedControl(
     modifier: Modifier = Modifier,
     /** Shares the whole width equally between the options. */
     fill: Boolean = false,
+    lime: Boolean = false,
 ) {
     Row(
         modifier
             .clip(CircleShape)
-            .background(Surface2)
+            .background(Glass1)
+            .border(1.dp, GlassBorder, CircleShape)
             .padding(4.dp),
     ) {
         options.forEachIndexed { i, label ->
@@ -159,12 +197,15 @@ fun SegmentedControl(
                 (if (fill) Modifier.weight(1f) else Modifier)
                     .height(44.dp)
                     .clip(CircleShape)
-                    .then(if (on) Modifier.background(Surface3).border(1.dp, LineStrong, CircleShape) else Modifier)
-                    .clickable(role = Role.RadioButton) { onSelect(i) }
+                    .then(if (on) Modifier.background(if (lime) Lime else Glass3) else Modifier)
+                    .selectable(selected = on, role = Role.RadioButton) { onSelect(i) }
                     .padding(horizontal = if (fill) 4.dp else 22.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label.uppercase(), style = ButtonLabelStyle, color = Ink, maxLines = 1)
+                Text(
+                    label, style = ButtonLabelStyle.copy(fontSize = 14.sp, lineHeight = 18.sp), maxLines = 1,
+                    color = if (!on) InkMuted else if (lime) OnLime else Ink,
+                )
             }
         }
     }
@@ -173,9 +214,9 @@ fun SegmentedControl(
 /** The on/off switch; the row around it handles the tap (see [SwitchRow]). */
 @Composable
 fun Toggle(checked: Boolean, modifier: Modifier = Modifier) {
-    val track by animateColorAsState(if (checked) GorillaOrange else Surface2, label = "track")
-    val edge by animateColorAsState(if (checked) GorillaOrange else LineStrong, label = "edge")
-    val knob by animateColorAsState(if (checked) OnBrand else InkMuted, label = "knob")
+    val track by animateColorAsState(if (checked) Lime else Glass1, label = "track")
+    val edge by animateColorAsState(if (checked) Lime else LineStrong, label = "edge")
+    val knob by animateColorAsState(if (checked) OnLime else InkMuted, label = "knob")
     val x by animateDpAsState(if (checked) 25.dp else 5.dp, label = "x")
     val d by animateDpAsState(if (checked) 20.dp else 18.dp, label = "d")
     Box(
@@ -197,7 +238,7 @@ fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, desc
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -230,15 +271,15 @@ fun SettingRow(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyLarge, color = Ink, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
         if (valueIsWord) {
-            Text(value, style = MaterialTheme.typography.bodyLarge, color = Ink)
+            Text(value, style = MaterialTheme.typography.bodyLarge, color = Ink, textAlign = TextAlign.End, modifier = Modifier.widthIn(max = 200.dp))
         } else {
-            Text(value, style = ClockStyle.copy(fontSize = 24.sp, lineHeight = 28.sp, letterSpacing = 0.sp), color = Ink)
+            Text(value, style = ValueStyle.copy(fontSize = 20.sp, lineHeight = 24.sp), color = Ink)
         }
         if (unit.isNotEmpty()) {
             Spacer(Modifier.width(6.dp))
@@ -347,9 +388,9 @@ internal fun StepperDialog(
         Column(
             Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(44.dp))
-                .background(Surface1)
-                .border(1.dp, LineFaint, RoundedCornerShape(44.dp))
+                .clip(HeroShape)
+                .background(DialogGround)
+                .border(1.dp, GlassBorder, HeroShape)
                 .padding(horizontal = 20.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -357,10 +398,12 @@ internal fun StepperDialog(
             Spacer(Modifier.height(28.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StepSquare(Glyphs.Minus, "Less") { value = less(value) }
+                val shown = format(value)
                 Text(
-                    format(value),
-                    style = ClockStyle.copy(fontSize = 52.sp, lineHeight = 56.sp),
-                    color = Ink,
+                    shown,
+                    // With hours, smaller: the squares must stay on both sides.
+                    style = ClockStyle.copy(fontSize = if (shown.length > 5) 30.sp else 40.sp, lineHeight = 48.sp),
+                    color = Mint,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     modifier = Modifier
@@ -383,7 +426,7 @@ internal fun StepperDialog(
             Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 PillButton("Cancel", onClick = onDismiss, modifier = Modifier.weight(1f))
-                PillButton("OK", onClick = { onConfirm(value) }, style = PillStyle.Brand, modifier = Modifier.weight(1f))
+                PillButton("OK", onClick = { onConfirm(value) }, style = PillStyle.Primary, modifier = Modifier.weight(1f))
             }
         }
     }
@@ -473,23 +516,4 @@ fun ConfirmDialog(title: String, text: String, confirm: String, onConfirm: () ->
         confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
-}
-
-// ---------------------------------------------------------------------------------------------
-// Rounds
-// ---------------------------------------------------------------------------------------------
-
-/** Short vertical bars: rounds done in [color], the current one in ink, the rest unlit. */
-@Composable
-fun RoundDots(total: Int, done: Int, color: Color, modifier: Modifier = Modifier, currentLit: Boolean = true) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        repeat(total) { i ->
-            val c = when {
-                i < done -> color
-                i == done && currentLit -> Ink
-                else -> RingTrack
-            }
-            Box(Modifier.size(width = 3.dp, height = 10.dp).clip(CircleShape).background(c))
-        }
-    }
 }
