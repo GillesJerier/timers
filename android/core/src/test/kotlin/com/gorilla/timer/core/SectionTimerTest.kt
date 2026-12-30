@@ -85,7 +85,7 @@ class SectionTimerTest {
     fun setsWithRestAreTimed() {
         val w = timer("3 Sets", "14/11 Cal Bike (Male/Female)", "6 DB Gallop 45/30", "-rest 90 seconds between sets-")
         assertEquals(listOf(Block.Sets(3, listOf(90), "Set", timed = true)), w.blocks)
-        assertEquals(listOf(GuideLine("14/11", "Bike", "cal"), GuideLine("6", "DB Gallop", "45/30 lb (20/14 kg)")), w.guide.single().steps.single())
+        assertEquals(listOf(GuideLine("14/11", "Bike", "cal"), GuideLine("6", "DB Gallop", "20.5/13.5 kg")), w.guide.single().steps.single().map { it.copy(move = null) })
         val engine = TimerEngine(Timeline.build(w))
         play(engine, 50_000)
         val end = engine.snapshot(10_000_000)
@@ -130,7 +130,7 @@ class SectionTimerTest {
         val first = Timeline.build(w).first()
         assertEquals("2", w.guideFor(first, 0)[0].amount)
         assertEquals("20", w.guideFor(first, 9)[0].amount)
-        assertEquals(GuideLine("4", "Zoo Step Up", "between rounds · 2/side"), w.guideFor(first, 0)[1])
+        assertEquals(GuideLine("4", "Zoo Step Up", "between rounds · 2/side"), w.guideFor(first, 0)[1].copy(move = null))
         assertNull(first.say)
     }
 

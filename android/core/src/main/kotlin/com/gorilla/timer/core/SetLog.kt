@@ -37,6 +37,12 @@ data class LoggedSet(
     val loggedAtEpochMs: Long = 0,
 )
 
+/** The load used for one exercise of a conditioning block, whatever the round: kept as a set of round 0. */
+fun blockLoad(section: SectionRef, index: Int, exercise: String, loadKg: Int, now: Long) =
+    LoggedSet(SetKey(section, round = 0, move = index), exercise, SetEntry(loadKg = loadKg), loggedAtEpochMs = now)
+
+val LoggedSet.isBlockLoad: Boolean get() = key.round == 0
+
 /** Time of one round of a conditioning block. [block] = its part, from 0; [round] from 1. */
 @Serializable
 data class RoundTime(val section: SectionRef, val block: Int, val round: Int, val ms: Long)
@@ -57,6 +63,23 @@ fun exerciseKey(name: String): String {
     val last = words.last()
     val singular = if (last.length > 3 && last.endsWith("s") && !last.endsWith("ss")) last.dropLast(1) else last
     return (words.dropLast(1) + singular).joinToString(" ")
+}
+
+/** What the load of an exercise counts, so that a number means the same thing from one session to the next. */
+enum class LoadMeaning { TOTAL, PER_DUMBBELL, PER_KETTLEBELL, ADDED }
+
+private val BODYWEIGHT = listOf("dip", "pull up", "pull-up", "chin up", "chin-up", "push up", "push-up", "sit up", "sit-up", "knee tuck", "knee raise", "leg raise")
+
+/** The program gives dumbbell and kettlebell loads for one; on a dip or a pull up, the load comes on top of the body. */
+fun loadMeaning(exercise: String): LoadMeaning {
+    val key = exerciseKey(exercise)
+    val words = key.split(' ', '-', '/')
+    return when {
+        "dumbbell" in words -> LoadMeaning.PER_DUMBBELL
+        "kettlebell" in words -> LoadMeaning.PER_KETTLEBELL
+        BODYWEIGHT.any { Regex("\\b" + Regex.escape(it) + "\\b") in key } -> LoadMeaning.ADDED
+        else -> LoadMeaning.TOTAL
+    }
 }
 
 /** The sets of the last session before [date] with this exercise, in order; empty when it is new. */

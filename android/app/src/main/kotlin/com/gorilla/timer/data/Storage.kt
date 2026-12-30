@@ -41,6 +41,10 @@ data class Settings(
     val halfway: Boolean = true,
     val oneMinuteLeft: Boolean = true,
     val minuteMarks: Boolean = true,
+    /** Send each finished session to Health Connect. */
+    val healthConnect: Boolean = false,
+    /** Which of the two values of the program is shared for conditioning: "15/12 cal" is men/women. */
+    val womenValues: Boolean = false,
 ) {
     fun cueOptions() = CueOptions(
         countdownSeconds = countdownSeconds,

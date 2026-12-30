@@ -36,7 +36,7 @@ fun ProgramSection.shortSummary(): String = when (val c = parse().content) {
 /** The printed lines are about this long before the document wraps them. */
 private const val WRAPPED_FROM = 75
 
-/** The section's text, word for word, with the sentences cut by the page width put back together. */
+/** The section's text, with the sentences cut by the page width put back together and the loads in kilos. */
 fun ProgramSection.readableLines(): List<String> {
     val out = mutableListOf<String>()
     var previousLength = 0
@@ -44,5 +44,5 @@ fun ProgramSection.readableLines(): List<String> {
         if (previousLength >= WRAPPED_FROM) out[out.lastIndex] = "${out.last()} $line" else out += line
         previousLength = line.length
     }
-    return out
+    return out.map(::inKilos)
 }

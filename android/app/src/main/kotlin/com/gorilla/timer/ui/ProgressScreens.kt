@@ -61,22 +61,34 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.gorilla.timer.core.ConditioningRun
 import com.gorilla.timer.core.ExerciseProgress
 import com.gorilla.timer.core.LoggedSet
 import com.gorilla.timer.core.ProgramDay
 import com.gorilla.timer.core.ProgramWeek
+import com.gorilla.timer.core.ProgramSection
 import com.gorilla.timer.core.ProgressCurve
 import com.gorilla.timer.core.RoundTime
+import com.gorilla.timer.core.SectionContent
+import com.gorilla.timer.core.SectionRef
+import com.gorilla.timer.core.blockLoad
 import com.gorilla.timer.core.byExercise
 import com.gorilla.timer.core.curve
 import com.gorilla.timer.core.exerciseKey
 import com.gorilla.timer.core.formatClock
+import com.gorilla.timer.core.loadable
+import com.gorilla.timer.core.parse
 import com.gorilla.timer.core.search
 import com.gorilla.timer.core.sessionSummary
+import com.gorilla.timer.core.sharedSession
 import com.gorilla.timer.core.text
 import com.gorilla.timer.core.title
 import com.gorilla.timer.core.trainingCsv
+import com.gorilla.timer.data.HealthConnect
 import com.gorilla.timer.data.HistoryEntry
+import com.gorilla.timer.data.Storage
+import com.gorilla.timer.data.TrainingLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -295,14 +307,36 @@ fun SessionDoneScreen(
     history: List<HistoryEntry>,
     sets: List<LoggedSet>,
     times: List<RoundTime>,
+    log: TrainingLog,
+    storage: Storage,
+    health: HealthConnect,
     onProgress: (String) -> Unit,
     onDone: () -> Unit,
 ) {
     val summary = remember(sets, times, day) { sessionSummary(day.date, week.track, sets, times) }
-    val total = remember(history, day) {
-        val blocks = history.filter { it.workout.section?.date == day.date && it.workout.section?.track == week.track }
-        if (blocks.isEmpty()) null else {
-            val fromStartToEnd = blocks.maxOf { it.startedAtEpochMs + it.workMs } - blocks.minOf { it.startedAtEpochMs }
+    val blocks = remember(history, day) { history.filter { it.workout.section?.date == day.date && it.workout.section?.track == week.track } }
+    // What leaves the app follows the phone's language, as the apps that show it do.
+    val french = Locale.getDefault().language == "fr"
+    val women = storage.settings.collectAsStateWithLifecycle().value.womenValues
+    val loads by log.loads.collectAsStateWithLifecycle()
+    val session = remember(blocks, sets, times, women, loads) {
+        val runs = day.sections.filter { it.parse().content is SectionContent.Conditioning }.mapNotNull { section ->
+            // A block started twice counts once, as it was done last.
+            val run = blocks.filter { it.workout.section?.letter == section.letter }.maxByOrNull { it.startedAtEpochMs } ?: return@mapNotNull null
+            ConditioningRun(
+                section, run.workout.blocks, run.startedAtEpochMs, run.workMs, run.completed, times.filter { it.section == run.workout.section },
+                loads.filter { it.key.section == run.workout.section }.associate { exerciseKey(it.exercise) to (it.entry.loadKg ?: 0) },
+            )
+        }
+        sharedSession(
+            day.date, week.track, sets, runs, women,
+            blocks.minOfOrNull { it.startedAtEpochMs }, blocks.maxOfOrNull { it.startedAtEpochMs + it.workMs },
+            french,
+        )
+    }
+    val total = remember(blocks, session) {
+        if (session == null) null else {
+            val fromStartToEnd = session.endMs - session.startMs
             // A block done hours later isn't one long session.
             if (fromStartToEnd < 4 * 3_600_000L) fromStartToEnd else blocks.sumOf { it.workMs }
         }
@@ -346,8 +380,43 @@ fun SessionDoneScreen(
                 }
             }
             Spacer(Modifier.height(16.dp))
+            day.sections.forEach { section ->
+                val ref = blocks.find { it.workout.section?.letter == section.letter }?.workout?.section
+                if (ref != null) BlockLoads(section, ref, loads, women, log)
+            }
+            ShareSession(
+                storage, health,
+                id = "gorilla-${week.track}-${day.date}",
+                title = week.track + if (french) " · Semaine ${week.week}, jour ${day.day}" else " · Week ${week.week}, day ${day.day}",
+                session = session,
+            )
+            Spacer(Modifier.height(16.dp))
         }
         PillButton("Done", onClick = onDone, style = PillStyle.Brand, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
+    }
+}
+
+/** The loads of a conditioning block, for those who used one: the program's unless changed. */
+@Composable
+private fun BlockLoads(section: ProgramSection, ref: SectionRef, loads: List<LoggedSet>, women: Boolean, log: TrainingLog) {
+    val context = LocalContext.current
+    val exercises = remember(section, women) { section.loadable(women) }
+    if (exercises.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+        Text("${section.title} loads".uppercase(), style = PhaseLabelStyle, color = Ink)
+        Text(
+            "Optional. Change them if yours were different, or if you added weight.",
+            style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(top = 4.dp),
+        )
+        exercises.forEachIndexed { i, e ->
+            val typed = loads.find { it.key.section == ref && exerciseKey(it.exercise) == exerciseKey(e.exercise) }
+            Text(e.exercise, style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(top = 12.dp))
+            ValueStepper(loadLabel(e.exercise), typed?.entry?.loadKg, "kg", { "$it" }, 1, default = e.loadKg) { kg ->
+                log.save(listOf(blockLoad(ref, typed?.key?.move ?: i, e.exercise, kg, System.currentTimeMillis()))) {
+                    Toast.makeText(context, "This load couldn't be saved. Is the storage full?", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 }
 

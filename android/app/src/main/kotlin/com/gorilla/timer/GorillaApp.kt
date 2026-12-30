@@ -2,6 +2,7 @@ package com.gorilla.timer
 
 import android.app.Application
 import com.gorilla.timer.data.Backups
+import com.gorilla.timer.data.HealthConnect
 import com.gorilla.timer.data.Storage
 import com.gorilla.timer.data.TrainingLog
 import com.gorilla.timer.data.WeekStore
@@ -16,6 +17,7 @@ class GorillaApp : Application() {
         private set
     lateinit var backups: Backups
         private set
+    val health by lazy { HealthConnect(this) }
 
     override fun onCreate() {
         super.onCreate()

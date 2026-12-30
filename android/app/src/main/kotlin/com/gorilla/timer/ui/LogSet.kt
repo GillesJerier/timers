@@ -43,6 +43,7 @@ import androidx.compose.ui.window.Dialog
 import com.gorilla.timer.core.AmountUnit
 import com.gorilla.timer.core.Block
 import com.gorilla.timer.core.GuideLine
+import com.gorilla.timer.core.LoadMeaning
 import com.gorilla.timer.core.LoggedSet
 import com.gorilla.timer.core.SectionRef
 import com.gorilla.timer.core.Segment
@@ -50,7 +51,9 @@ import com.gorilla.timer.core.SetEntry
 import com.gorilla.timer.core.SetKey
 import com.gorilla.timer.core.formatClock
 import com.gorilla.timer.core.guideFor
+import com.gorilla.timer.core.kiloText
 import com.gorilla.timer.core.lastSession
+import com.gorilla.timer.core.loadMeaning
 import com.gorilla.timer.core.prefill
 import com.gorilla.timer.core.text
 import com.gorilla.timer.data.TrainingLog
@@ -154,7 +157,7 @@ private fun SetFields(section: SectionRef, round: Int, step: Int, lines: List<Gu
                 }
                 if (target != null) {
                     Spacer(Modifier.height(8.dp))
-                    ValueStepper("Load", entry.loadKg, "kg", format = { "$it" }, step = 1) { drafts[key] = entry.copy(loadKg = it.takeIf { kg -> kg > 0 }) }
+                    ValueStepper(loadLabel(line.name), entry.loadKg, "kg", format = { "$it" }, step = 1) { drafts[key] = entry.copy(loadKg = it.takeIf { kg -> kg > 0 }) }
                     when (target.unit) {
                         AmountUnit.REPS -> ValueStepper("Reps", entry.amount, "reps", { "$it" }, 1) { drafts[key] = entry.copy(amount = it) }
                         AmountUnit.SECONDS -> ValueStepper("Time", entry.amount, "sec", { formatClock(it * 1000L) }, 5) { drafts[key] = entry.copy(amount = it) }
@@ -174,6 +177,14 @@ private fun SetFields(section: SectionRef, round: Int, step: Int, lines: List<Gu
             }
         }
     }
+}
+
+/** Says what to type, so that a load means the same thing in the log and once shared. */
+internal fun loadLabel(exercise: String) = when (loadMeaning(exercise)) {
+    LoadMeaning.TOTAL -> "Load"
+    LoadMeaning.PER_DUMBBELL -> "Load per dumbbell"
+    LoadMeaning.PER_KETTLEBELL -> "Load per kettlebell"
+    LoadMeaning.ADDED -> "Added load"
 }
 
 private val RPES = listOf(6, 7, 8, 9, 10)
@@ -255,9 +266,18 @@ private fun EditSet(label: String, section: SectionRef, round: Int, step: Int, l
 
 /** "Load   −  60 kg  +". A tap on the number opens the wheel; "–" until there is a value. */
 @Composable
-private fun ValueStepper(label: String, value: Int?, unit: String, format: (Int) -> String, step: Int, onChange: (Int) -> Unit) {
+internal fun ValueStepper(
+    label: String,
+    value: Int?,
+    unit: String,
+    format: (Int) -> String,
+    step: Int,
+    /** Shown, and stepped from, while there is no value. */
+    default: Double? = null,
+    onChange: (Int) -> Unit,
+) {
     var editing by remember { mutableStateOf(false) }
-    val shown = value ?: 0
+    val shown = value ?: default?.toInt() ?: 0
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyLarge, color = Ink, modifier = Modifier.weight(1f))
         StepSquare(Glyphs.Minus, "Less $label", 48.dp) { onChange((shown - step).coerceAtLeast(0)) }
@@ -265,7 +285,7 @@ private fun ValueStepper(label: String, value: Int?, unit: String, format: (Int)
             Modifier.width(96.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Change $label") { editing = true }.padding(vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(value?.let(format) ?: "–", style = ClockStyle.copy(fontSize = 30.sp, lineHeight = 34.sp), color = Ink, maxLines = 1)
+            Text(value?.let(format) ?: default?.let { kiloText(it) } ?: "–", style = ClockStyle.copy(fontSize = 30.sp, lineHeight = 34.sp), color = Ink, maxLines = 1)
             Text(unit, style = MaterialTheme.typography.bodySmall, color = InkMuted)
         }
         StepSquare(Glyphs.Plus, "More $label", 48.dp) { onChange(shown + step) }
