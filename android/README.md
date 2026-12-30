@@ -18,9 +18,11 @@ The app was first called Gorilla Timer: its package, its backup format and the A
 - Presets, workout history and settings, stored on the phone.
 
 ## Design
-Black screen, one light: the countdown sits inside a progress ring whose colour gives the phase
-(amber get ready, ember-to-orange work, blue rest, grey paused). Text is set in Manrope
-(SIL Open Font License, `licenses/Manrope-OFL.txt`), static weights 400–800 in `app/src/main/res/font/`.
+A calm teal night with one lime light: screens sit on a teal to black gradient, content floats on glass cards
+(translucent fills, no blur), and lime marks the one thing to do or watch. The timer is a ring of ticks that light up
+around heavy digits; their colour and the pill under them give the phase (amber get ready, lime work, blue rest, grey paused).
+Colours and text styles are in `ui/Theme.kt`, the glass and the small charts in `ui/Glass.kt`.
+Text is set in Manrope, the clock in Archivo Expanded (both SIL Open Font License, see `licenses/`), as static weights in `app/src/main/res/font/`.
 
 ## Layout
 - `core/`: the timer engine and the weekly program reader, pure Kotlin with unit tests (`./gradlew -PcoreOnly=true :core:test` runs without the Android SDK).

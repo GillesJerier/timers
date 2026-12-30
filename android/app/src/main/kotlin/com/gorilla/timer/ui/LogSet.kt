@@ -1,5 +1,6 @@
 package com.gorilla.timer.ui
 
+import androidx.compose.foundation.layout.widthIn
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,7 +39,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.gorilla.timer.core.AmountUnit
 import com.gorilla.timer.core.Block
@@ -85,8 +85,8 @@ fun LogSet(state: TimerState, section: SectionRef, sets: List<LoggedSet>, log: T
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (seg.totalRounds in 2..12) RoundDots(seg.totalRounds, seg.round - 1, GorillaOrange, Modifier.padding(top = 8.dp))
-            Text("${seg.label} ${seg.round} / ${seg.totalRounds}".uppercase(), style = PhaseLabelStyle, color = Ink, modifier = Modifier.padding(top = 10.dp))
+            Text("${seg.label} ${seg.round} / ${seg.totalRounds}".uppercase(), style = LabelStyle, color = InkSoft, modifier = Modifier.padding(top = 10.dp))
+            if (seg.totalRounds in 2..12) SetTrack(seg.totalRounds, seg.round - 1, Modifier.padding(top = 10.dp).widthIn(max = 180.dp))
             Spacer(Modifier.height(16.dp))
             SetFields(section, seg.round, seg.step, lines, sets, drafts, onProgress)
             LoggedList(section, seg, sets)
@@ -105,7 +105,7 @@ fun LogSet(state: TimerState, section: SectionRef, sets: List<LoggedSet>, log: T
                     next()
                 }
             },
-            style = PillStyle.Brand, modifier = Modifier.fillMaxWidth(),
+            icon = Glyphs.Check, style = PillStyle.Primary, modifier = Modifier.fillMaxWidth(),
         )
         TextButton(onClick = { if (!fresh) next() }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text("Go on without logging", color = InkMuted)
@@ -138,8 +138,7 @@ private fun SetFields(section: SectionRef, round: Int, step: Int, lines: List<Gu
             val proposed = remember(sets, key, line) { target?.let { sets.prefill(key, line.name, it) } }
             val entry = drafts[key] ?: proposed ?: SetEntry()
             val last = remember(sets, key, line) { sets.lastSession(line.name, section.date) }
-            val shape = RoundedCornerShape(28.dp)
-            Column(Modifier.fillMaxWidth().clip(shape).background(Surface1).border(1.dp, LineFaint, shape).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().glass().padding(16.dp)) {
                 Text(line.name, style = MaterialTheme.typography.titleLarge, color = Ink)
                 val planned = when (target?.unit) {
                     AmountUnit.REPS -> "${line.amount} reps"
@@ -171,6 +170,7 @@ private fun SetFields(section: SectionRef, round: Int, step: Int, lines: List<Gu
                             onSelect = { drafts[key] = entry.copy(rpe = RPES[it]) },
                             modifier = Modifier.fillMaxWidth(),
                             fill = true,
+                            lime = true,
                         )
                     }
                 }
@@ -193,9 +193,10 @@ private val RPES = listOf(6, 7, 8, 9, 10)
 @Composable
 private fun LoggedList(section: SectionRef, seg: Segment, sets: List<LoggedSet>) {
     val done = sets.filter { it.key.section == section && it.key.step == seg.step && it.key.round < seg.round }.groupBy { it.key.round }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp)) {
+    if (done.isEmpty()) return
+    GlassRows(Modifier.padding(top = 12.dp)) {
         done.forEach { (round, moves) ->
-            Row(Modifier.heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("${seg.label} $round", style = MaterialTheme.typography.bodyMedium, color = InkMuted, modifier = Modifier.width(84.dp))
                 Text(moves.joinToString("  +  ") { it.entry.text(it.unit) }, style = MaterialTheme.typography.bodyMedium, color = Ink)
             }
@@ -220,7 +221,7 @@ fun LoggedRow(label: String, section: SectionRef, round: Int, step: Int, lines: 
     if (done.isEmpty()) return
     var editing by remember { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Edit") { editing = true }.padding(horizontal = 4.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button, onClickLabel = "Edit") { editing = true }.padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -240,9 +241,8 @@ private fun EditSet(label: String, section: SectionRef, round: Int, step: Int, l
     val context = LocalContext.current
     val drafts = remember { mutableStateMapOf<SetKey, SetEntry>() }
     Dialog(onDismissRequest = onDismiss) {
-        val shape = RoundedCornerShape(36.dp)
         Column(
-            Modifier.fillMaxWidth().clip(shape).background(Ground).border(1.dp, LineStrong, shape).padding(16.dp),
+            Modifier.fillMaxWidth().clip(HeroShape).background(DialogGround).border(1.dp, GlassBorder, HeroShape).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(label, style = MaterialTheme.typography.titleLarge, color = Ink, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -252,12 +252,12 @@ private fun EditSet(label: String, section: SectionRef, round: Int, step: Int, l
             PillButton("Save", onClick = {
                 log.saveStep(section, round, step, lines, sets, drafts) { context.notSaved() }
                 onDismiss()
-            }, style = PillStyle.Brand, modifier = Modifier.fillMaxWidth())
+            }, style = PillStyle.Primary, modifier = Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = {
                     log.delete(SetKey(section, round, step)) { context.notSaved() }
                     onDismiss()
-                }) { Text("Delete", color = PhaseWork) }
+                }) { Text("Delete", color = Danger) }
                 TextButton(onClick = onDismiss) { Text("Cancel", color = InkMuted) }
             }
         }
@@ -285,7 +285,7 @@ internal fun ValueStepper(
             Modifier.width(96.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Change $label") { editing = true }.padding(vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(value?.let(format) ?: default?.let { kiloText(it) } ?: "–", style = ClockStyle.copy(fontSize = 30.sp, lineHeight = 34.sp), color = Ink, maxLines = 1)
+            Text(value?.let(format) ?: default?.let { kiloText(it) } ?: "–", style = ValueStyle, color = Ink, maxLines = 1)
             Text(unit, style = MaterialTheme.typography.bodySmall, color = InkMuted)
         }
         StepSquare(Glyphs.Plus, "More $label", 48.dp) { onChange(shown + step) }

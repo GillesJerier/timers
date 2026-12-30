@@ -1,9 +1,12 @@
 package com.gorilla.timer
 
+import com.gorilla.timer.ui.backdrop
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -12,7 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.gorilla.timer.ui.GorillaTheme
-import com.gorilla.timer.ui.Ground
 import com.gorilla.timer.ui.Ink
 import com.gorilla.timer.ui.ScreenBar
 
@@ -20,9 +22,11 @@ import com.gorilla.timer.ui.ScreenBar
 class HealthPrivacyActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val dark = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(dark, dark)
         setContent {
             GorillaTheme {
-                Column(Modifier.fillMaxSize().background(Ground)) {
+                Column(Modifier.fillMaxSize().backdrop()) {
                     ScreenBar("Health Connect", onBack = ::finish)
                     Text(
                         "Gorilla Training writes your finished sessions to Health Connect: their time, exercises, sets, reps, loads and effort.\n\n" +

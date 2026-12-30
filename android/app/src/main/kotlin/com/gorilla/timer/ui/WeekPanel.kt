@@ -1,7 +1,6 @@
 package com.gorilla.timer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +57,8 @@ fun WeekPanel(
     onDate: (LocalDate?) -> Unit,
     onImport: () -> Unit,
     onSession: (ProgramWeek, ProgramDay) -> Unit,
+    /** Whether the main button may be the lime one. */
+    primary: Boolean = true,
 ) {
     var today by remember { mutableStateOf(LocalDate.now()) }
     LifecycleResumeEffect(Unit) {
@@ -69,9 +70,9 @@ fun WeekPanel(
             Text("Your training week", style = BigTitleStyle, color = Ink)
             Text(
                 "Share the weekly program PDF with this app, or pick it on your phone. Each day's session then shows here.",
-                style = MaterialTheme.typography.bodyMedium, color = InkMuted,
+                style = MaterialTheme.typography.bodyMedium, color = InkSoft,
             )
-            PillButton("Import a week", onClick = onImport, icon = Glyphs.Import, style = PillStyle.Brand, modifier = Modifier.fillMaxWidth())
+            PillButton("Import a week", onClick = onImport, icon = Glyphs.Import, style = if (primary) PillStyle.Primary else PillStyle.Glass, modifier = Modifier.fillMaxWidth())
         }
         return
     }
@@ -83,15 +84,15 @@ fun WeekPanel(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundIconButton(Glyphs.ChevronLeft, "Previous week", { select(selected.minusDays(7)) }, outlined = false)
+            RoundIconButton(Glyphs.ChevronLeft, "Previous week", { select(selected.minusDays(7)) }, style = IconStyle.Bare)
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     "${monday.short()} to ${monday.plusDays(6).short()}",
-                    style = MaterialTheme.typography.titleMedium, color = Ink, maxLines = 1,
+                    style = BarTitleStyle, color = Ink, maxLines = 1,
                 )
                 if (week != null) Text("Week ${week.week}", style = MaterialTheme.typography.bodySmall, color = InkMuted)
             }
-            RoundIconButton(Glyphs.ChevronRight, "Next week", { select(selected.plusDays(7)) }, outlined = false)
+            RoundIconButton(Glyphs.ChevronRight, "Next week", { select(selected.plusDays(7)) }, style = IconStyle.Bare)
             RoundIconButton(Glyphs.Import, "Import a week", onImport)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -100,16 +101,18 @@ fun WeekPanel(
                 DayCell(d, week?.dayOn(d), selected = d == selected, today = d == today, onClick = { select(d) }, modifier = Modifier.weight(1f))
             }
         }
-        DayCard(week, week?.dayOn(selected), selected, isToday = selected == today, onImport, onSession)
+        DayCard(week, week?.dayOn(selected), selected, isToday = selected == today, onImport, onSession, primary)
     }
 }
+
+private val DayShape = RoundedCornerShape(16.dp)
 
 @Composable
 private fun DayCell(date: LocalDate, day: ProgramDay?, selected: Boolean, today: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val kind = remember(day) { day?.kind }
     val dot = when (kind) {
-        DayKind.TRAINING -> GorillaOrange
-        DayKind.RECOVERY -> RingTrack
+        DayKind.TRAINING -> Lime
+        DayKind.RECOVERY -> LineStrong
         else -> Color.Transparent
     }
     val what = when (kind) {
@@ -119,8 +122,7 @@ private fun DayCell(date: LocalDate, day: ProgramDay?, selected: Boolean, today:
     }
     Column(
         modifier.heightIn(min = 68.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(if (selected) Surface2 else Color.Transparent)
+            .then(if (selected) Modifier.glass(DayShape, fill = Glass2) else Modifier.clip(DayShape))
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = date.long() + what + if (today) ", today" else "" }
             .padding(vertical = 6.dp),
@@ -131,7 +133,7 @@ private fun DayCell(date: LocalDate, day: ProgramDay?, selected: Boolean, today:
         Text(
             "${date.dayOfMonth}",
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp),
-            color = if (today) GorillaOrange else Ink,
+            color = if (today) Lime else Ink,
         )
         Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
     }
@@ -145,11 +147,12 @@ private fun DayCard(
     isToday: Boolean,
     onImport: () -> Unit,
     onSession: (ProgramWeek, ProgramDay) -> Unit,
+    primary: Boolean,
 ) {
     val label = if (isToday) "Today" else date.long()
     if (week == null) {
         Card {
-            Text(label.uppercase(), style = PhaseLabelStyle, color = InkMuted)
+            Text(label.uppercase(), style = LabelStyle, color = InkSoft)
             Text("No program for this week", style = MaterialTheme.typography.titleLarge, color = Ink)
             PillButton("Import a week", onClick = onImport, icon = Glyphs.Import, modifier = Modifier.fillMaxWidth())
         }
@@ -158,16 +161,16 @@ private fun DayCard(
     val kind = remember(day) { day?.kind ?: DayKind.REST }
     val title = remember(day) { day?.title ?: "Nothing planned" }
     val minutes = remember(day) { day?.minutes }
-    Card(glow = kind == DayKind.TRAINING) {
+    Card {
         Text(
             listOfNotNull(label, day?.let { "Week ${week.week} Day ${it.day}" }).joinToString(" · ").uppercase(),
-            style = PhaseLabelStyle, color = Ink,
+            style = LabelStyle, color = if (isToday) Lime else InkSoft,
         )
         Column {
-            Text(title, style = BigTitleStyle, color = Ink)
+            Text(title, style = BigTitleStyle.copy(fontSize = 24.sp, lineHeight = 30.sp), color = Ink)
             Text(
                 listOfNotNull(week.track, minutes?.let { "$it min" }).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall, color = InkSoft, modifier = Modifier.padding(top = 4.dp),
             )
         }
         if (day != null && kind == DayKind.TRAINING) {
@@ -180,7 +183,7 @@ private fun DayCard(
                         Text(name, style = MaterialTheme.typography.bodyMedium, color = Ink, modifier = Modifier.weight(1f))
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            summary, style = MaterialTheme.typography.bodySmall, color = InkMuted, textAlign = TextAlign.End,
+                            summary, style = MaterialTheme.typography.bodySmall, color = InkSoft, textAlign = TextAlign.End,
                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         )
                     }
@@ -190,20 +193,18 @@ private fun DayCard(
         if (day != null && kind != DayKind.REST) {
             PillButton(
                 "Open session", onClick = { onSession(week, day) },
-                style = if (kind == DayKind.TRAINING) PillStyle.Brand else PillStyle.Default,
+                style = if (kind == DayKind.TRAINING && primary) PillStyle.Primary else PillStyle.Glass,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
     }
 }
 
+/** The main card of the home screen. */
 @Composable
-private fun Card(glow: Boolean = false, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(28.dp)
+private fun Card(content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(Surface1).border(1.dp, LineFaint, shape)
-            .then(if (glow) Modifier.glow(GorillaOrange, 120.dp) else Modifier)
-            .padding(20.dp),
+        Modifier.fillMaxWidth().glass(HeroShape, hero = true).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) { content() }
 }

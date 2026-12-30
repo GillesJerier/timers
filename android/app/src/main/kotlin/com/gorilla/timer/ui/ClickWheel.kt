@@ -38,6 +38,9 @@ import kotlin.math.sign
 /** Degrees of rotation for one notch: 24 notches per full turn. */
 private const val NOTCH_DEGREES = 15f
 
+/** Marks drawn on the ring, every third one longer. */
+private const val MARKS = 36
+
 /** Share of the wheel's radius taken by the centre button. */
 private const val HOLE = 0.42f
 
@@ -111,36 +114,35 @@ fun ClickWheel(
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f
-            drawCircle(Surface2, radius = r)
-            drawCircle(LineStrong, radius = r, style = Stroke(1.5.dp.toPx()))
+            drawCircle(Glass1, radius = r)
+            drawCircle(Glass1, radius = r)
+            drawCircle(GlassBorder, radius = r - 0.5.dp.toPx(), style = Stroke(1.dp.toPx()))
             // Notch marks on the ring, turning with the finger.
             rotate(spin) {
-                val inner = r * (HOLE + 0.12f)
                 val outer = r * 0.93f
-                for (i in 0 until 360 / NOTCH_DEGREES.toInt()) {
-                    rotate(i * NOTCH_DEGREES) {
+                for (i in 0 until MARKS) {
+                    rotate(i * 360f / MARKS) {
                         drawLine(
-                            color = if (i == 0) GorillaOrange else Surface3,
+                            color = if (i == 0) Lime else TickOff,
                             start = Offset(center.x, center.y - outer),
-                            end = Offset(center.x, center.y - outer + (outer - inner) * 0.25f),
+                            end = Offset(center.x, center.y - outer + (if (i % 3 == 0) 12 else 7).dp.toPx()),
                             strokeWidth = 2.dp.toPx(),
                             cap = StrokeCap.Round,
                         )
                     }
                 }
             }
-            drawCircle(Surface1, radius = r * HOLE)
-            drawCircle(LineStrong, radius = r * HOLE, style = Stroke(1.dp.toPx()))
+            drawCircle(Lime, radius = r * HOLE)
         }
         val labelStyle = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 26.sp)
         val band = diameter * ((1f - HOLE) / 2f)
         Box(Modifier.align(Alignment.CenterStart).size(band), contentAlignment = Alignment.Center) {
-            Text("−", style = labelStyle, color = InkMuted)
+            Text("−", style = labelStyle, color = Ink)
         }
         Box(Modifier.align(Alignment.CenterEnd).size(band), contentAlignment = Alignment.Center) {
-            Text("+", style = labelStyle, color = InkMuted)
+            Text("+", style = labelStyle, color = Ink)
         }
-        Text(centerLabel, style = ButtonLabelStyle, color = Ink)
+        Text(centerLabel, style = ButtonLabelStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold), color = OnLime)
     }
 }
 

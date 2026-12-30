@@ -1,5 +1,9 @@
 package com.gorilla.timer.ui
 
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBarsPadding
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -18,22 +22,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -43,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gorilla.timer.data.Storage
@@ -69,7 +62,6 @@ import com.gorilla.timer.timer.CuePlayer
 import com.gorilla.timer.timer.SoundPack
 import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(storage: Storage, backups: Backups, log: TrainingLog, health: HealthConnect, onBack: () -> Unit) {
     val s by storage.settings.collectAsStateWithLifecycle()
@@ -77,159 +69,135 @@ fun SettingsScreen(storage: Storage, backups: Backups, log: TrainingLog, health:
     val player = remember { CuePlayer(context, storage) }
     DisposableEffect(Unit) { onDispose { player.release() } }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = {
-                    RoundIconButton(Glyphs.ChevronLeft, "Back", onBack, outlined = false)
-                },
-            )
-        },
-    ) { padding ->
+    Column(Modifier.fillMaxSize()) {
+        ScreenBar("Settings", onBack)
         Column(
-            Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 16.dp),
         ) {
-            Section("Sound")
-            SwitchRow("Beeps", s.sound, { v -> storage.updateSettings { it.copy(sound = v) } })
-            if (s.sound) {
-                var choosingSounds by remember { mutableStateOf(false) }
-                Row(
-                    Modifier.fillMaxWidth().clickable { choosingSounds = true }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Sound type", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Text(SoundPack.byId(s.soundPack).label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Section("Sound") {
+                SwitchRow("Beeps", s.sound, { v -> storage.updateSettings { it.copy(sound = v) } })
+                if (s.sound) {
+                    var choosingSounds by remember { mutableStateOf(false) }
+                    SettingRow("Sound type", SoundPack.byId(s.soundPack).label, valueIsWord = true, onClick = { choosingSounds = true })
+                    if (choosingSounds) SoundPackDialog(storage, player, onDismiss = { choosingSounds = false })
                 }
-                if (choosingSounds) SoundPackDialog(storage, player, onDismiss = { choosingSounds = false })
-            }
-            SwitchRow("Voice", s.voice, { v -> storage.updateSettings { it.copy(voice = v) } },
-                description = "Says \"Get ready\", \"Round 2, go!\", \"Rest, 1 minute\", \"Halfway there!\", \"Last round!\"…")
-            if (s.voice) {
-                SegmentedControl(
-                    options = listOf("English", "Français"),
-                    selected = if (s.voiceLanguage == "fr") 1 else 0,
-                    onSelect = { i -> storage.updateSettings { it.copy(voiceLanguage = if (i == 1) "fr" else "en") } },
-                    modifier = Modifier.padding(vertical = 6.dp),
-                )
-            }
-            if (s.voice) {
-                var picking by remember { mutableStateOf(false) }
-                val chosen = s.voiceNames[s.voiceLanguage]
-                Row(
-                    Modifier.fillMaxWidth().clickable { picking = true }.padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Voice", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                    Text(
-                        chosen?.let { voiceLabel(it) } ?: "Phone default",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
+                SwitchRow("Voice", s.voice, { v -> storage.updateSettings { it.copy(voice = v) } },
+                    description = "Says \"Get ready\", \"Round 2, go!\", \"Rest, 1 minute\", \"Halfway there!\", \"Last round!\"…")
+                if (s.voice) {
+                    SegmentedControl(
+                        options = listOf("English", "Français"),
+                        selected = if (s.voiceLanguage == "fr") 1 else 0,
+                        onSelect = { i -> storage.updateSettings { it.copy(voiceLanguage = if (i == 1) "fr" else "en") } },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        fill = true,
                     )
                 }
-                if (picking) VoicePickerDialog(storage, player, onDismiss = { picking = false })
+                if (s.voice) {
+                    var picking by remember { mutableStateOf(false) }
+                    val chosen = s.voiceNames[s.voiceLanguage]
+                    SettingRow("Voice", chosen?.let { voiceLabel(it) } ?: "Phone default", valueIsWord = true, onClick = { picking = true })
+                    if (picking) VoicePickerDialog(storage, player, onDismiss = { picking = false })
 
-                SliderRow(
-                    label = "Pitch",
-                    hint = "Lower is deeper",
-                    value = s.voicePitch,
-                    range = 0.5f..1.5f,
-                    onChange = { v -> storage.updateSettings { it.copy(voicePitch = v) } },
-                    onDone = { player.sample() },
-                )
-                SliderRow(
-                    label = "Speed",
-                    hint = null,
-                    value = s.voiceRate,
-                    range = 0.7f..1.5f,
-                    onChange = { v -> storage.updateSettings { it.copy(voiceRate = v) } },
-                    onDone = { player.sample() },
-                )
+                    SliderRow(
+                        label = "Pitch",
+                        hint = "Lower is deeper",
+                        value = s.voicePitch,
+                        range = 0.5f..1.5f,
+                        onChange = { v -> storage.updateSettings { it.copy(voicePitch = v) } },
+                        onDone = { player.sample() },
+                    )
+                    SliderRow(
+                        label = "Speed",
+                        hint = null,
+                        value = s.voiceRate,
+                        range = 0.7f..1.5f,
+                        onChange = { v -> storage.updateSettings { it.copy(voiceRate = v) } },
+                        onDone = { player.sample() },
+                    )
+                }
+                CardButton("Test sound", icon = Glyphs.Play) { player.test() }
+                SwitchRow("Vibration", s.vibrate, { v -> storage.updateSettings { it.copy(vibrate = v) } })
             }
-            OutlinedButton(onClick = { player.test() }, modifier = Modifier.padding(vertical = 4.dp)) { Text("Test sound") }
-            SwitchRow("Vibration", s.vibrate, { v -> storage.updateSettings { it.copy(vibrate = v) } })
 
-            Section("Cues")
-            NumberRow("Countdown beeps", s.countdownSeconds, { v -> storage.updateSettings { it.copy(countdownSeconds = v) } },
-                min = 0, max = 10, suffix = " s")
-            SwitchRow("Halfway", s.halfway, { v -> storage.updateSettings { it.copy(halfway = v) } },
-                description = "\"Halfway there!\" for every work phase of 1 minute or more")
-            SwitchRow("One minute left", s.oneMinuteLeft, { v -> storage.updateSettings { it.copy(oneMinuteLeft = v) } },
-                description = "For work phases of 3 minutes or more")
-            SwitchRow("Minute marks", s.minuteMarks, { v -> storage.updateSettings { it.copy(minuteMarks = v) } },
-                description = "Announce each minute while For Time counts up")
+            Section("Cues") {
+                NumberRow("Countdown beeps", s.countdownSeconds, { v -> storage.updateSettings { it.copy(countdownSeconds = v) } },
+                    min = 0, max = 10, suffix = " s")
+                SwitchRow("Halfway", s.halfway, { v -> storage.updateSettings { it.copy(halfway = v) } },
+                    description = "\"Halfway there!\" for every work phase of 1 minute or more")
+                SwitchRow("One minute left", s.oneMinuteLeft, { v -> storage.updateSettings { it.copy(oneMinuteLeft = v) } },
+                    description = "For work phases of 3 minutes or more")
+                SwitchRow("Minute marks", s.minuteMarks, { v -> storage.updateSettings { it.copy(minuteMarks = v) } },
+                    description = "Announce each minute while For Time counts up")
+            }
 
-            Section("Timer")
-            DurationRow("Get-ready countdown", s.prepSeconds, { v -> storage.updateSettings { it.copy(prepSeconds = v) } },
-                max = 60, zeroLabel = "Off")
-            SwitchRow("Keep screen on", s.keepScreenOn, { v -> storage.updateSettings { it.copy(keepScreenOn = v) } },
-                description = "While the timer screen is open")
+            Section("Timer") {
+                DurationRow("Get-ready countdown", s.prepSeconds, { v -> storage.updateSettings { it.copy(prepSeconds = v) } },
+                    max = 60, zeroLabel = "Off")
+                SwitchRow("Keep screen on", s.keepScreenOn, { v -> storage.updateSettings { it.copy(keepScreenOn = v) } },
+                    description = "While the timer screen is open")
+            }
 
-            Section("Background")
-            Text(
-                "The timer keeps running with the screen off. Some phones (Xiaomi, Samsung, Huawei…) still stop apps " +
-                    "in the background to save battery: if cues stop when the phone is locked, allow the app to run unrestricted.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            var ignoring by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
-            OutlinedButton(
-                onClick = {
+            Section("Background") {
+                Note(
+                    "The timer keeps running with the screen off. Some phones (Xiaomi, Samsung, Huawei…) still stop apps " +
+                        "in the background to save battery: if cues stop when the phone is locked, allow the app to run unrestricted.",
+                )
+                var ignoring by remember { mutableStateOf(isIgnoringBatteryOptimizations(context)) }
+                CardButton(if (ignoring) "Battery optimisation already off" else "Turn off battery optimisation", enabled = !ignoring) {
                     requestIgnoreBatteryOptimizations(context)
                     ignoring = isIgnoringBatteryOptimizations(context)
-                },
-                enabled = !ignoring,
-                modifier = Modifier.padding(vertical = 8.dp),
-            ) { Text(if (ignoring) "Battery optimisation already off" else "Turn off battery optimisation") }
+                }
+            }
 
-            Section("Training history")
-            val sets by log.sets.collectAsStateWithLifecycle()
-            val times by log.times.collectAsStateWithLifecycle()
-            val export = rememberCsvExport { trainingCsv(sets, times) }
-            Text(
-                if (sets.isEmpty() && times.isEmpty()) "Every set you log will be here, to export as CSV."
-                else "Every set and conditioning time, one per line, as CSV for Sheets.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(
-                onClick = { export("gorilla-training-history-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.csv") },
-                enabled = sets.isNotEmpty() || times.isNotEmpty(),
-                modifier = Modifier.padding(vertical = 8.dp),
-            ) { Text("Export all history") }
+            Section("Training history") {
+                val sets by log.sets.collectAsStateWithLifecycle()
+                val times by log.times.collectAsStateWithLifecycle()
+                val export = rememberCsvExport { trainingCsv(sets, times) }
+                Note(
+                    if (sets.isEmpty() && times.isEmpty()) "Every set you log will be here, to export as CSV."
+                    else "Every set and conditioning time, one per line, as CSV for Sheets.",
+                )
+                CardButton("Export all history", icon = Glyphs.Share, enabled = sets.isNotEmpty() || times.isNotEmpty()) {
+                    export("gorilla-training-history-${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.csv")
+                }
+            }
 
-            Section("Sharing")
-            HealthConnectSwitch(storage, health) { "Send each finished session" }
-            Text("Conditioning values", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp))
-            Text(
-                "The program gives two, like 15/12 cal: the one to share with Health Connect and Strava",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            SegmentedControl(
-                options = listOf("Men", "Women"),
-                selected = if (s.womenValues) 1 else 0,
-                onSelect = { i -> storage.updateSettings { it.copy(womenValues = i == 1) } },
-                modifier = Modifier.padding(vertical = 6.dp),
-            )
+            Section("Sharing") {
+                HealthConnectSwitch(storage, health) { "Send each finished session" }
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("Conditioning values", style = MaterialTheme.typography.bodyLarge, color = Ink)
+                    Text(
+                        "The program gives two, like 15/12 cal: the one to share with Health Connect and Strava",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = InkMuted,
+                    )
+                    SegmentedControl(
+                        options = listOf("Men", "Women"),
+                        selected = if (s.womenValues) 1 else 0,
+                        onSelect = { i -> storage.updateSettings { it.copy(womenValues = i == 1) } },
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        fill = true,
+                    )
+                }
+            }
 
-            Section("Backup")
-            AutoBackupSection(backups)
-            BackupSection(storage, backups)
+            Section("Backup") {
+                AutoBackupSection(backups)
+                BackupSection(storage, backups)
+            }
 
-            HorizontalDivider(Modifier.padding(vertical = 12.dp))
             val version = remember {
                 runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
             }
             Text("Gorilla Training ${version ?: ""}", style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 24.dp))
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 24.dp))
         }
     }
 }
 
 @Composable
 private fun SliderRow(label: String, hint: String?, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit, onDone: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             Text("×%.1f".format(value), style = MaterialTheme.typography.bodyMedium)
@@ -368,9 +336,9 @@ private fun AutoBackupSection(backups: Backups) {
     if (auto.failed) {
         Text(
             "The last automatic backup failed. Choose the folder again.",
-            style = MaterialTheme.typography.bodySmall, color = PhasePrepare, modifier = Modifier.padding(start = 4.dp),
+            style = MaterialTheme.typography.bodySmall, color = PhasePrepare, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         )
-        OutlinedButton(onClick = { pick.launch(null) }, modifier = Modifier.padding(vertical = 8.dp)) { Text("Choose the folder") }
+        CardButton("Choose the folder") { pick.launch(null) }
     }
 }
 
@@ -416,21 +384,19 @@ private fun BackupSection(storage: Storage, backups: Backups) {
         }
     }
 
-    Text(
+    Note(
         "Saves everything to a file: settings, presets, workouts, imported weeks and logged sets. Keep it somewhere safe (Drive, your computer): " +
             "uninstalling the app deletes its data.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 8.dp)) {
-        OutlinedButton(onClick = {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        PillButton("Export backup", onClick = {
             val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
             exportLauncher.launch("gorilla-timer-backup-$date.json")
-        }) { Text("Export backup") }
-        OutlinedButton(onClick = {
+        }, height = 48.dp, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.weight(1f))
+        PillButton("Import backup", onClick = {
             // Some file pickers don't tag .json files as JSON, so accept any file and check its content.
             importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
-        }) { Text("Import backup") }
+        }, height = 48.dp, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.weight(1f))
     }
 
     pending?.let { backup ->
@@ -450,15 +416,24 @@ private fun BackupSection(storage: Storage, backups: Backups) {
     }
 }
 
+/** A label, and its settings as the rows of one card. */
 @Composable
-private fun Section(title: String) {
-    Text(
-        title.uppercase(),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp),
-    )
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Text(title.uppercase(), style = LabelStyle, color = InkMuted, modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 10.dp))
+    GlassRows(content = content)
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp))
+}
+
+/** A button on its own row of a card. */
+@Composable
+private fun CardButton(text: String, icon: ImageVector? = null, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+        PillButton(text, onClick = onClick, icon = icon, enabled = enabled, height = 48.dp, contentPadding = PaddingValues(horizontal = 12.dp), modifier = Modifier.fillMaxWidth())
+    }
 }
 
 private fun isIgnoringBatteryOptimizations(context: Context): Boolean {

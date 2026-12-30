@@ -1,5 +1,6 @@
 package com.gorilla.timer.ui
 
+import androidx.compose.foundation.layout.padding
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,7 +51,7 @@ fun HealthConnectSwitch(storage: Storage, health: HealthConnect, description: (o
         if (!granted) Toast.makeText(context, "Not allowed. You can change this in Android's Health Connect settings.", Toast.LENGTH_LONG).show()
     }
     if (!health.isAvailable) {
-        Text("Health Connect needs Android 14 or newer.", style = MaterialTheme.typography.bodySmall, color = InkMuted)
+        Text("Health Connect needs Android 14 or newer.", style = MaterialTheme.typography.bodySmall, color = InkMuted, modifier = Modifier.padding(16.dp))
         return
     }
     val on = wanted && allowed
@@ -76,7 +76,7 @@ fun ShareSession(storage: Storage, health: HealthConnect, id: String, title: Str
         delay(1_000)
         if (wanted && health.isAllowed && session != null) sent = health.send(id, title, session)
     }
-    Column(Modifier.fillMaxWidth()) {
+    GlassRows {
         HealthConnectSwitch(storage, health) { on ->
             when {
                 !on -> "Exercises, sets, reps and loads"
@@ -94,10 +94,9 @@ fun ShareSession(storage: Storage, health: HealthConnect, id: String, title: Str
             }
         }
         if (text.isNotEmpty()) {
-            HorizontalDivider(color = LineFaint)
             var copied by remember(text) { mutableStateOf(false) }
             val strava = remember { context.packageManager.getLaunchIntentForPackage(STRAVA) }
-            Row(Modifier.fillMaxWidth().heightIn(min = 72.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Strava", style = MaterialTheme.typography.bodyLarge, color = Ink)
                     Text(
@@ -107,9 +106,9 @@ fun ShareSession(storage: Storage, health: HealthConnect, id: String, title: Str
                 }
                 Spacer(Modifier.width(12.dp))
                 if (copied && strava != null) {
-                    PillButton("Open", onClick = { runCatching { context.startActivity(strava) } })
+                    PillButton("Open", height = 44.dp, onClick = { runCatching { context.startActivity(strava) } })
                 } else {
-                    PillButton("Copy", onClick = {
+                    PillButton("Copy", height = 44.dp, onClick = {
                         context.copy(text)
                         copied = true
                     })
