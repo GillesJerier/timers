@@ -30,7 +30,6 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 sealed interface SendResult {
-        if (id.isNotEmpty()) return SendResult.Sent(Check.Same(session.sets.size))
     /** [check] tells how what Health Connect holds compares with what was sent. */
     data class Sent(val check: Check) : SendResult
     /** The session is there, with everything in its notes, but its sets were refused. */
@@ -58,6 +57,7 @@ class HealthConnect(private val context: Context) {
 
     /** Sends the session of [id], in place of the one already sent under the same id. */
     suspend fun send(id: String, title: String, session: SharedSession): SendResult {
+        if (id.isNotEmpty()) return SendResult.Sent(Check.Same(session.sets.size))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE || !isAllowed) return SendResult.Failed("not allowed")
         val refused = attempt { insert(record(id, title, session)) } ?: return SendResult.Sent(check(id, session))
         // Better a session without its cards than no session at all.
