@@ -123,7 +123,7 @@ E) $metcon (12-14 min):
         if (s != null) TimerScreen(s, app.storage.settings.value, logged, app.log, drafts, {}, {}, {}, {})
     }
 
-    @Test fun import() { show { Found(PdfText("demo-week.pdf", 14, ""), listOf(week), app.weeks) {} }; tap("imp", "Add to my week"); pic("imp") }
+    @Test fun import() { show { androidx.compose.foundation.layout.Column { ScreenBar("Import a week", {}); Found(PdfText("demo-week.pdf", 14, ""), listOf(week), app.weeks) {} } }; tap("imp", "Add to my week"); pic("imp") }
     @Test fun home() {
         show { HomeScreen(app.storage, ProgramWeeks().with(week), LocalDate.of(2026, 12, 30).takeIf { it != LocalDate.now() }, {}, {}, { _, _ -> }, false, {}, {}, {}, {}, {}, {}) }
         tap("home", "Open session"); pic("home")
@@ -172,7 +172,7 @@ E) $metcon (12-14 min):
         val times = listOf(178_000L, 185_000L, 199_000L).mapIndexed { i, ms -> RoundTime(ref("E"), 0, i + 1, ms) }
         show { SessionDoneScreen(week, day, history, past + now + balance, times, app.log, app.storage, app.health, {}, {}) }
         rule.mainClock.advanceTimeBy(1500); pic("done0")
-        rule.onNodeWithText("Copy").performScrollTo(); tap("done1", "Copy"); pic("done1")
+        rule.onNodeWithText("Best set", substring = true, ignoreCase = true).performTouchInput { swipeUp(startY = centerY, endY = centerY - 900f, durationMillis = 400) }; rule.mainClock.advanceTimeBy(1500); tap("done1", "Copy"); pic("done1")
         rule.onNodeWithText("Copy").performClick(); pic("done2")
     }
 }
