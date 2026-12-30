@@ -151,21 +151,29 @@ fun sharedSession(
     val titles = done.associate { it.section.letter to it.section.title }
     val lines = chunks.groupBy { it.letter }.flatMap { (letter, c) ->
         val run = done.find { it.section.letter == letter }
-        listOfNotNull(titles[letter]) + noteLines(c.flatMap { it.sets }, french) + run?.let { timeLines(it, french) }.orEmpty()
+        listOfNotNull(titles[letter]) + noteLines(c.flatMap { it.sets }, french, letter.takeIf { run == null }) + run?.let { timeLines(it, french) }.orEmpty()
     } + done.filter { r -> chunks.none { it.letter == r.section.letter } && r.times.isNotEmpty() }.flatMap { listOf(it.section.title) + timeLines(it, french) }
     return SharedSession(shareText(chunks.flatMap { it.sets }), lines.joinToString("\n"), from, to, placed)
 }
 
-/** "Zebra Press: 10x60 kg, 2x10x62 kg": every set of an exercise on one line. */
-private fun noteLines(sets: List<SharedSet>, french: Boolean): List<String> =
-    sets.groupBy { exerciseKey(it.exercise) }.values.map { same ->
+/**
+ * "Zebra Press: 10x60 kg, 2x10x62 kg": every set of an exercise on one line. Health Connect names no
+ * exercise on its cards, so those of a circuit are numbered, with the order they were done in:
+ * "In turn: D1, D2, D1, D2", then "D1 Zebra Press: ...".
+ */
+private fun noteLines(sets: List<SharedSet>, french: Boolean, circuit: String?): List<String> {
+    val exercises = sets.groupBy { exerciseKey(it.exercise) }
+    val numbers = if (circuit == null || exercises.size < 2) emptyMap() else exercises.keys.withIndex().associate { (i, key) -> key to "$circuit${i + 1}" }
+    val order = if (numbers.isEmpty()) emptyList() else
+        listOf((if (french) "En alternance" else "In turn") + colon(french) + sets.joinToString(", ") { numbers.getValue(exerciseKey(it.exercise)) })
+    return order + exercises.map { (key, same) ->
         val meaning = if (same.any { it.loadKg != null }) loadMeaning(same.first().exercise) else LoadMeaning.TOTAL
         val each = when (meaning) {
             LoadMeaning.PER_DUMBBELL -> if (french) " (charge par haltère)" else " (load per dumbbell)"
             LoadMeaning.PER_KETTLEBELL -> if (french) " (charge par kettlebell)" else " (load per kettlebell)"
             else -> ""
         }
-        same.first().exercise + each + colon(french) + equalRuns(same).joinToString(", ") { run ->
+        listOfNotNull(numbers[key], same.first().exercise).joinToString(" ") + each + colon(french) + equalRuns(same).joinToString(", ") { run ->
             val s = run.first()
             val load = s.loadKg?.let { kg ->
                 val number = kiloText(kg).let { if (french) it.replace('.', ',') else it }
@@ -184,6 +192,7 @@ private fun noteLines(sets: List<SharedSet>, french: Boolean): List<String> =
             if (run.size > 1) "${run.size}x$done" else done
         }
     }
+}
 
 /** "Round times: 2:36, 2:40", for each part when the block has several. */
 private fun timeLines(run: ConditioningRun, french: Boolean): List<String> {
@@ -255,13 +264,13 @@ fun SharedSet.movement(): Movement {
         has("thruster") -> Movement.WEIGHTLIFTING
         has("squat") -> Movement.SQUAT
         has("bench press") -> Movement.BENCH_PRESS
-        has("strict press", "push press", "shoulder press", "overhead press", "bradford press") -> Movement.SHOULDER_PRESS
+        has("strict press", "push press", "shoulder press", "overhead press", "bradford press") || (has("back supported") && "press" in words) -> Movement.SHOULDER_PRESS
         has("lateral raise") -> if (dumbbell) Movement.DUMBBELL_LATERAL_RAISE else Movement.LATERAL_RAISE
         has("front raise") -> if (dumbbell) Movement.DUMBBELL_FRONT_RAISE else Movement.FRONT_RAISE
         has("leg raise", "knee raise", "knee tuck", "leg lower") -> Movement.LEG_RAISE
         has("leg curl", "hamstring curl") -> Movement.LEG_CURL
         "curl" in words -> Movement.ARM_CURL
-        has("skullcrusher", "tricep extension", "triceps extension") -> Movement.TRICEPS_EXTENSION
+        has("skullcrusher", "jm press", "tricep extension", "triceps extension") -> Movement.TRICEPS_EXTENSION
         has("swing") && "kettlebell" in words -> Movement.KETTLEBELL_SWING
         has("slam") -> Movement.BALL_SLAM
         has("double under", "single under", "jump rope") -> Movement.JUMP_ROPE
@@ -269,6 +278,8 @@ fun SharedSet.movement(): Movement {
         "run" in words -> Movement.RUNNING
         "row" in words && (unit == ShareUnit.CALORIES || key == "row") -> Movement.ROWING_MACHINE
         "row" in words && dumbbell -> Movement.DUMBBELL_ROW
+        // A dip or a push up isn't weightlifting, even with a belt; Health Connect has no type for them.
+        loadMeaning(exercise) == LoadMeaning.ADDED -> Movement.OTHER
         loadKg != null -> Movement.WEIGHTLIFTING
         else -> Movement.OTHER
     }

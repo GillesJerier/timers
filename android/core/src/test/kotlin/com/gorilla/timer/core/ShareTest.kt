@@ -104,10 +104,26 @@ class ShareTest {
         )
         val gallop = run("3 Sets", "5 DB Gallop 50/35", "-rest 90 seconds between sets-", counted = listOf(2))
         assertEquals(
-            "Zebra Press : 10x80 kg, 10x100 kg, 10x110 kg\nStrict Bar Dip : 5x+10 kg, 2x10x+8 kg\nHoof Tap : 12 reps\nTail Hold : 40 s x 20 kg" +
+            "Zebra Press : 10x80 kg, 10x100 kg, 10x110 kg\nEn alternance : D1, D1, D1, D2, D3\nD1 Strict Bar Dip : 5x+10 kg, 2x10x+8 kg\nD2 Hoof Tap : 12 reps\nD3 Tail Hold : 40 s x 20 kg" +
                 "\nZebra Conditioning\nDB Gallop (charge par haltère) : 2x5x22,5 kg\nTemps par tour : 1:00, 1:00",
             sharedSession(day, track, sets, listOf(gallop), false, null, null, french = true)?.notes,
         )
+    }
+
+    @Test
+    fun aCircuitTellsItsOrder() {
+        val sets = (1..2).flatMap { r ->
+            listOf(
+                set(r, 8, 10, "Strict Bar Dip", at = r * 200_000L, letter = "D"),
+                LoggedSet(SetKey(SectionRef(day, track, "D"), r, 1), "Incline Dumbbell Hoof Fly", SetEntry(16, 10), loggedAtEpochMs = r * 200_000L + 90_000),
+            )
+        }
+        val s = assertNotNull(session(sets))
+        assertEquals("In turn: D1, D2, D1, D2\nD1 Strict Bar Dip: 2x10x+8 kg\nD2 Incline Dumbbell Hoof Fly (load per dumbbell): 2x10x16 kg", s.notes)
+        // The cards follow that order, each with its own number.
+        assertEquals(listOf("Strict Bar Dip" to 1, "Incline Dumbbell Hoof Fly" to 1, "Strict Bar Dip" to 2, "Incline Dumbbell Hoof Fly" to 2), s.sets.map { it.set.exercise to it.set.set })
+        assertEquals(listOf(Movement.OTHER, Movement.WEIGHTLIFTING), s.sets.take(2).map { it.set.movement() })
+        assertEquals("2x10 Strict Bar Dip 8kg\n2x10 Incline Dumbbell Hoof Fly 16kg", s.text)
     }
 
     @Test
@@ -170,6 +186,7 @@ class ShareTest {
         assertEquals(Movement.BIKE, of("Bike", null, ShareUnit.CALORIES))
         assertEquals(Movement.JUMP_ROPE, of("Double Unders", null))
         assertEquals(Movement.PULL_UP, of("Pronated Strict Pull Up", null))
+        assertEquals(Movement.SHOULDER_PRESS, of("Back Supported Dumbbell (DB) Press"))
         assertEquals(Movement.OTHER, of("Zebra Gallop", null))
         assertEquals(Movement.WEIGHTLIFTING, of("Zebra Gallop"))
     }
