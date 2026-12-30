@@ -84,6 +84,7 @@ fun TimerScreen(
     sets: List<LoggedSet>,
     log: TrainingLog,
     drafts: SetDrafts,
+    onProgress: (String) -> Unit,
     onBack: () -> Unit,
     onDone: () -> Unit,
     onAgain: () -> Unit,
@@ -108,7 +109,7 @@ fun TimerScreen(
             // Lifting: the values of the set matter, not the clock.
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 TopRow(state.workout.name, onBack = onBack, onStop = { confirmStop = true })
-                LogSet(state, state.workout.section!!, sets, log, drafts, Modifier.weight(1f))
+                LogSet(state, state.workout.section!!, sets, log, drafts, onProgress, Modifier.weight(1f))
             }
         } else {
             BoxWithConstraints(Modifier.fillMaxSize()) {

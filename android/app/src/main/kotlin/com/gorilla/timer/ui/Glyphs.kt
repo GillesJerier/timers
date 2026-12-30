@@ -37,6 +37,7 @@ object Glyphs {
     val ChevronDown = line("ChevronDown", "M6 9l6 6 6-6")
     val ChevronLeft = line("ChevronLeft", "M15 6l-6 6 6 6")
     val ChevronRight = line("ChevronRight", "M9 6l6 6-6 6")
+    val Search = line("Search", "M17 11a6 6 0 1 1-12 0a6 6 0 1 1 12 0z", "M15.5 15.5L20 20")
     val Check = line("Check", "M5 12.5l4.5 4.5L19 7.5")
     val Document = line("Document", "M7 3h7l4 4v14H7z", "M14 3v4h4M10 12h5M10 16h5")
     val Import = line("Import", "M12 4v11M7.5 11l4.5 4.5L16.5 11M5 20h14")

@@ -95,6 +95,7 @@ fun SessionScreen(
     timerRunning: Boolean,
     onResume: () -> Unit,
     onStart: (Workout) -> Unit,
+    onSummary: () -> Unit,
     onBack: () -> Unit,
 ) {
     val title = remember(day) { day.title }
@@ -175,6 +176,8 @@ fun SessionScreen(
                     onClick = { timers[next.letter]?.let(onStart) },
                     icon = Glyphs.Play, style = PillStyle.Brand, modifier = Modifier.fillMaxWidth(),
                 )
+            } else if (done.isNotEmpty()) {
+                PillButton("Finish session", onClick = onSummary, icon = Glyphs.Check, style = PillStyle.Brand, modifier = Modifier.fillMaxWidth())
             }
         }
     }
