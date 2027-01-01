@@ -20,7 +20,8 @@ On the phone, open this link, then allow the browser to install unknown apps:
   them with rests. Big clock, round counter with splits, presets and history.
 - **Voice and sounds:** beeps, vibration, and a voice in English or French. It announces:
   - each phase: "Get ready", "Round 3, go!", "Rest, 1 minute";
-  - in work phases, "Halfway there!" and, in those of 3 minutes or more, "One minute left";
+  - in work phases of 1 minute or more, "Halfway there!", and in those of 3 minutes or more,
+    "One minute left";
   - in rests, "One minute left" when they last longer than 1 minute, and "Ten seconds left"
     when they last longer than 10 seconds;
   - "Time! Great work." at the end.
