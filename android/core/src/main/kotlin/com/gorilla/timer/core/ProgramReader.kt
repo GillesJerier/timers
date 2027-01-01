@@ -34,12 +34,15 @@ object ProgramReader {
                 section = null
             } else if (dayMatch != null && date != null) {
                 val (week, number, track) = dayMatch.destructured
-                day = OpenDay(date, week.toInt(), number.toInt())
-                tracks.getOrPut(trackName(track)) { mutableListOf() } += day
+                val w = bounded(week)
+                val n = bounded(number)
+                // A day whose numbers make no sense is left out: [check] then tells which days are missing.
+                day = if (w != null && n != null) OpenDay(date, w, n) else null
+                if (day != null) tracks.getOrPut(trackName(track)) { mutableListOf() } += day
                 section = null
             } else if (sectionMatch != null && day != null) {
                 val (letter, title, min, max) = sectionMatch.destructured
-                section = OpenSection(letter, title, min.toIntOrNull(), max.toIntOrNull() ?: min.toIntOrNull())
+                section = OpenSection(letter, title, bounded(min), bounded(max) ?: bounded(min))
                 day.sections += section
             } else {
                 section?.lines?.add(line)
@@ -79,6 +82,9 @@ object ProgramReader {
         .split(Regex("[\r\n\u000C\u2028]+"))
         .map { it.replace(Regex("""[\s\u00A0]+"""), " ").trim() }
         .filter { it.isNotEmpty() }
+
+    /** The digits matched by `\d+`, or null when empty or too large to mean anything. */
+    private fun bounded(digits: String): Int? = digits.toIntOrNull()?.takeIf { it <= Limits.MAX_NUMBER }
 
     private fun parseDate(text: String): LocalDate? =
         try { LocalDate.parse(text, DATE_FORMAT) } catch (e: DateTimeParseException) { null }

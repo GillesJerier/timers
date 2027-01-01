@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.AtomicFile
 import com.gorilla.timer.core.ProgramWeek
 import com.gorilla.timer.core.ProgramWeeks
+import com.gorilla.timer.core.valid
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,8 +31,9 @@ class WeekStore(context: Context) {
         return true
     }
 
+    /** Leaves out any week that would stop the home screen: a bad date, no days. */
     private fun load(): ProgramWeeks = runCatching {
-        json.decodeFromString(ProgramWeeks.serializer(), file.readFully().decodeToString())
+        json.decodeFromString(ProgramWeeks.serializer(), file.readFully().decodeToString()).valid()
     }.getOrDefault(ProgramWeeks())
 
     private fun save(weeks: ProgramWeeks): Boolean {

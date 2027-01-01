@@ -3,11 +3,14 @@ package com.gorilla.timer.data
 import android.content.Context
 import com.gorilla.timer.core.CueOptions
 import com.gorilla.timer.core.LastSetups
+import com.gorilla.timer.core.Limits
 import com.gorilla.timer.core.LoggedSet
 import com.gorilla.timer.core.ProgramWeeks
 import com.gorilla.timer.core.RoundTime
 import com.gorilla.timer.core.Workout
 import com.gorilla.timer.core.WorkoutType
+import com.gorilla.timer.core.problem
+import com.gorilla.timer.core.sessionProblem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,6 +56,14 @@ data class Settings(
         minuteMarks = minuteMarks,
     )
 }
+
+/** The same settings, each value brought back within what the settings screen offers. */
+fun Settings.withinBounds() = copy(
+    voicePitch = voicePitch.takeIf { it.isFinite() }?.coerceIn(0.5f, 1.5f) ?: 1.0f,
+    voiceRate = voiceRate.takeIf { it.isFinite() }?.coerceIn(0.7f, 1.5f) ?: 1.0f,
+    prepSeconds = prepSeconds.coerceIn(0, 60),
+    countdownSeconds = countdownSeconds.coerceIn(0, 10),
+)
 
 @Serializable
 data class Preset(val id: String = UUID.randomUUID().toString(), val workout: Workout)
@@ -161,15 +172,28 @@ class Storage(context: Context) {
         ),
     )
 
-    /** Reads a backup without applying it; fails with a readable message if it isn't one. */
+    /**
+     * Reads a backup without applying it; fails with a readable message if it isn't one, or if
+     * anything in it would stop the app. Nothing is written until the whole file has been checked.
+     */
     fun parseBackup(text: String): Result<Backup> = runCatching {
-        json.decodeFromString(Backup.serializer(), text)
-    }.recoverCatching { throw IllegalArgumentException("This file isn't a Gorilla Training backup.") }
-        .mapCatching { b ->
-            require(b.app == BACKUP_APP_ID) { "This file isn't a Gorilla Training backup." }
-            require(b.format <= BACKUP_FORMAT) { "This backup comes from a newer version of the app. Update the app first." }
-            b
+        require(text.length <= Limits.MAX_FILE_BYTES) { "This file is too large to be a Gorilla Training backup." }
+        try {
+            json.decodeFromString(Backup.serializer(), text)
+        } catch (e: IllegalArgumentException) {
+            throw IllegalArgumentException("This file isn't a Gorilla Training backup.", e)
         }
+    }.mapCatching { b ->
+        require(b.app == BACKUP_APP_ID) { "This file isn't a Gorilla Training backup." }
+        require(b.format <= BACKUP_FORMAT) { "This backup comes from a newer version of the app. Update the app first." }
+        val problem = b.presets.firstNotNullOfOrNull { it.workout.problem() }
+            ?: b.history.firstNotNullOfOrNull { sessionProblem(it.workout, it.workMs, it.rounds) }
+            ?: b.weeks?.problem()
+            ?: b.sets?.firstNotNullOfOrNull { it.problem() }
+            ?: b.roundTimes?.firstNotNullOfOrNull { it.problem() }
+        require(problem == null) { "This backup is damaged ($problem). Nothing was changed." }
+        b.copy(settings = b.settings.withinBounds())
+    }
 
     /** Replaces settings, presets and history with the backup's; see [Backups] for the rest. */
     fun restore(backup: Backup) {

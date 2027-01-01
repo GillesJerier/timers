@@ -251,4 +251,60 @@ class ProgramReaderTest {
         val w = week()
         assertEquals(w, Json.decodeFromString(ProgramWeek.serializer(), Json.encodeToString(ProgramWeek.serializer(), w)))
     }
+
+    @Test
+    fun aWeekNumberTooLargeLeavesItsDayOutInsteadOfCrashing() {
+        val text = document().replace("Week 4 Day 1 -", "Week 99999999999 Day 1 -")
+        val w = ProgramReader.read(text).single()
+        assertEquals((2..7).toList(), w.days.map { it.day })
+        assertEquals(listOf(ReadIssue(null, null, "Days found: 2, 3, 4, 5, 6, 7")), ProgramReader.check(w))
+    }
+
+    @Test
+    fun aDayNumberTooLargeLeavesItsDayOut() {
+        val w = ProgramReader.read(document().replace("Week 4 Day 3 -", "Week 4 Day 99999999999 -")).single()
+        assertEquals(listOf(1, 2, 4, 5, 6, 7), w.days.map { it.day })
+    }
+
+    @Test
+    fun aSectionLengthTooLargeIsIgnored() {
+        val w = week(monday.replace("C) Strength Intensity (15 min):", "C) Strength Intensity (99999999999 min):"))
+        assertEquals(null, w.days[0].sections[2].minMinutes)
+        assertEquals("C", w.days[0].sections[2].letter)
+    }
+
+    @Test
+    fun aRepCountTooLargeMakesItsLineUnread() {
+        val huge = "Working Set 1 - 99999999999 reps @31X1 Tempo - RPE 7"
+        val w = week(monday.replace("Working Set 1 - 7 reps/side @31X1 Tempo - RPE 7", huge))
+        val parsed = w.days[0].sections[2].parse()
+        assertTrue(huge in parsed.unread)
+        assertEquals(3, (parsed.content as SectionContent.Strength).sets.size)
+        assertTrue(ProgramReader.check(w).any { it.text == huge })
+    }
+
+    @Test
+    fun everyNumberTooLargeMakesItsLineUnread() {
+        val lines = listOf(
+            "99999999999 min running clock",
+            "EMOM x 99999999999 min",
+            "99999999999 rounds for time",
+            "Every 1:30 x 99999999999 sets",
+            "99999999999 Sets",
+            "-rest 99999999999 seconds between sets-",
+            "99999999999/12 Cal Bike",
+            "6 DB Gallop 99999999999/30",
+            "99999999999 Big Hops or 40 Small Hops",
+            "Run 99999999999m",
+        )
+        for (l in lines) {
+            val parsed = section("3 Sets", "14/11 Cal Bike", l)
+            assertTrue(l in parsed.unread, "not left unread: $l")
+        }
+        val circuit = section("99999999999 sets", "1. Stripe Press; 99999999999 reps", "1. Savanna Carry; 30m", "rest 99999999999 sec", title = "Strength Balance")
+        assertEquals(3, circuit.unread.size)
+        assertEquals(listOf("Savanna Carry"), (circuit.content as SectionContent.Circuit).moves.map { it.name })
+        // Still read: the largest number a real line could hold.
+        assertEquals(Span(Limits.MAX_NUMBER), (section("${Limits.MAX_NUMBER} Sets", "14/11 Cal Bike").content as SectionContent.Conditioning).parts[0].rounds)
+    }
 }
