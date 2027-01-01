@@ -114,4 +114,18 @@ class ProgressTest {
             csv.split("\r\n"),
         )
     }
+
+    @Test
+    fun csvKeepsTextThatLooksLikeAFormulaAsText() {
+        val names = listOf("=HYPERLINK(\"http://zoo.example\",\"Zebra\")", "+Tail Lift", "-rest Walk", "@Savanna Carry", "Zebra - Squat")
+        val csv = trainingCsv(names.map { set("2026-07-06", 20, 10, rpe = null, name = it) }, emptyList())
+        val exercises = csv.split("\r\n").drop(1).filter { it.isNotEmpty() }.map { it.split(",")[3] }
+        assertEquals(
+            listOf("\"'=HYPERLINK(\"\"http://zoo.example\"\"", "'+Tail Lift", "'-rest Walk", "'@Savanna Carry", "Zebra - Squat"),
+            exercises,
+        )
+        // A track name is text too; numbers, even negative ones, are left as they are.
+        val track = trainingCsv(listOf(set("2026-07-06", -5, 10, rpe = null).let { it.copy(key = it.key.copy(section = it.key.section.copy(track = "=Zoo"))) }))
+        assertEquals("2026-07-06,'=Zoo,C,Zebra Squat,1,-5,10,,,,,", track.split("\r\n")[1])
+    }
 }
