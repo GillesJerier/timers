@@ -1,0 +1,22 @@
+name: Remove test APK
+
+# When a branch is deleted (after its pull request is merged, say), its test build goes too.
+on:
+  delete:
+
+permissions:
+  contents: write
+
+jobs:
+  remove:
+    if: github.event.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the branch's pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.ref }}
+        run: |
+          tag="preview-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9._-' '-')"
+          gh release delete "$tag" --cleanup-tag --yes || echo "No test build for $BRANCH"
