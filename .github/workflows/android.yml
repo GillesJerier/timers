@@ -97,6 +97,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -119,6 +120,73 @@ jobs:
           url="https://github.com/$GH_REPO/releases/download/$tag/gorilla-test.apk"
           echo "Test APK: $url" >> "$GITHUB_STEP_SUMMARY"
           echo "::notice title=Test APK::$url"
+
+      - name: Put the link in the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          tag="preview-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9._-' '-')"
+          marker='<!-- gorilla-test-apk -->'
+          url="https://github.com/$GH_REPO/releases/download/$tag/gorilla-test.apk"
+          name=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .name) || { echo "No test build for $BRANCH yet"; exit 0; }
+          body="$marker
+          **Test APK:** $name
+
+          $url
+
+          Open the link on the phone. It installs as \"Gorilla (test)\", next to Gorilla Training and with its own data. Uninstall the previous test app before installing a newer one."
+          # One comment per pull request, updated by each new build.
+          for pr in $(gh api "repos/$GH_REPO/pulls?head=$GITHUB_REPOSITORY_OWNER:$BRANCH&state=open" --jq '.[].number'); do
+            id=$(gh api "repos/$GH_REPO/issues/$pr/comments?per_page=100" \
+              --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
+            if [ -n "$id" ]; then
+              gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$body" > /dev/null
+            else
+              gh api "repos/$GH_REPO/issues/$pr/comments" -f body="$body" > /dev/null
+            fi
+            echo "Test APK link on #$pr"
+          done
+
+  # A claude/** branch is built by its pushes, often before its pull request exists: when the pull
+  # request opens, this puts the link of the test build already published in it.
+  preview-link:
+    if: >-
+      github.event_name == 'pull_request' && startsWith(github.head_ref, 'claude/') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Put the link in the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          tag="preview-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9._-' '-')"
+          marker='<!-- gorilla-test-apk -->'
+          url="https://github.com/$GH_REPO/releases/download/$tag/gorilla-test.apk"
+          name=$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq .name) || { echo "No test build for $BRANCH yet"; exit 0; }
+          body="$marker
+          **Test APK:** $name
+
+          $url
+
+          Open the link on the phone. It installs as \"Gorilla (test)\", next to Gorilla Training and with its own data. Uninstall the previous test app before installing a newer one."
+          # One comment per pull request, updated by each new build.
+          for pr in $(gh api "repos/$GH_REPO/pulls?head=$GITHUB_REPOSITORY_OWNER:$BRANCH&state=open" --jq '.[].number'); do
+            id=$(gh api "repos/$GH_REPO/issues/$pr/comments?per_page=100" \
+              --jq "[.[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\")))][0].id // empty")
+            if [ -n "$id" ]; then
+              gh api -X PATCH "repos/$GH_REPO/issues/comments/$id" -f body="$body" > /dev/null
+            else
+              gh api "repos/$GH_REPO/issues/$pr/comments" -f body="$body" > /dev/null
+            fi
+            echo "Test APK link on #$pr"
+          done
 
   # Only master: signs and publishes, without running any code of the repository.
   release:

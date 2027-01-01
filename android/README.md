@@ -45,7 +45,7 @@ its own data, so the real app is never touched. It is published as the pre-relea
 
 `https://github.com/GillesJerier/timers/releases/download/preview-<branch>/gorilla-test.apk`
 
-The link is also in the summary of the workflow run. The test app is signed with a debug key that
+The link is also in a comment on the branch's pull request, updated by each new build, and in the summary of the workflow run. The test app is signed with a debug key that
 changes from one build to the next: uninstall the previous test app before installing a newer one.
 To try it with your own data, export a backup from Gorilla Training and restore it in the test app.
 The pre-release is deleted with its branch.
