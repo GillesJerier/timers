@@ -6,6 +6,7 @@ sealed interface Cue {
     data class Countdown(val secondsLeft: Int) : Cue
     data object Halfway : Cue
     data object OneMinuteLeft : Cue
+    data object TenSecondsLeft : Cue
     data class MinutesElapsed(val minutes: Int) : Cue
     data object Finished : Cue
 }
@@ -14,6 +15,8 @@ data class CueOptions(
     val countdownSeconds: Int = 3,
     val halfway: Boolean = true,
     val oneMinuteLeft: Boolean = true,
+    /** "Ten seconds left" in the rests. */
+    val tenSecondsLeft: Boolean = true,
     /** Announce each full minute while a For Time clock counts up. */
     val minuteMarks: Boolean = true,
 )
@@ -46,6 +49,10 @@ class CueDetector(private val segments: List<Segment>, private val options: CueO
                 // Halfway for every work phase of 1 minute or more, each EMOM minute included.
                 if (options.halfway && duration >= 60_000 && crossed(duration / 2)) out += Cue.Halfway
                 if (options.oneMinuteLeft && duration >= 180_000 && crossed(60_000)) out += Cue.OneMinuteLeft
+            } else if (seg.kind == SegmentKind.REST) {
+                // In every rest longer than the time left announced, so never as the rest begins.
+                if (options.oneMinuteLeft && duration > 60_000 && crossed(60_000)) out += Cue.OneMinuteLeft
+                if (options.tenSecondsLeft && duration > 10_000 && crossed(10_000)) out += Cue.TenSecondsLeft
             }
             for (n in options.countdownSeconds downTo 1) {
                 if (n * 1000L < duration && crossed(n * 1000L)) out += Cue.Countdown(n)

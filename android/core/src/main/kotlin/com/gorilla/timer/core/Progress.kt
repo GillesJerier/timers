@@ -141,7 +141,14 @@ fun trainingCsv(sets: List<LoggedSet>, times: List<RoundTime> = emptyList()): St
         .joinToString("\r\n", postfix = "\r\n") { row -> row.joinToString(",") { csvCell(it) } }
 }
 
+/**
+ * A spreadsheet reads a cell starting with =, +, - or @ as a formula: a text (never a number) is
+ * then preceded by an apostrophe, which the spreadsheet hides and which keeps it as plain text.
+ */
 private fun csvCell(value: Any?): String {
-    val text = value?.toString().orEmpty()
+    val raw = value?.toString().orEmpty()
+    val text = if (value !is Number && raw.firstOrNull() in FORMULA_STARTS) "'$raw" else raw
     return if (text.any { it in ",\"\r\n" }) "\"" + text.replace("\"", "\"\"") + "\"" else text
 }
+
+private val FORMULA_STARTS = setOf('=', '+', '-', '@')

@@ -112,6 +112,7 @@ class CuePlayer(context: Context, private val storage: Storage) {
             }
             Cue.Halfway -> speak(phrases.halfway)
             Cue.OneMinuteLeft -> speak(phrases.oneMinuteLeft)
+            Cue.TenSecondsLeft -> speak(phrases.tenSecondsLeft)
             is Cue.MinutesElapsed -> speak(phrases.minutes(cue.minutes))
             Cue.Finished -> {
                 beep(finish)
@@ -238,6 +239,7 @@ data class Phrases(
     val lastSet: String,
     val halfway: String,
     val oneMinuteLeft: String,
+    val tenSecondsLeft: String,
     val finished: String,
     val round: (Int) -> String,
     /** "Round 2, go!" at the start of each round. */
@@ -257,6 +259,7 @@ data class Phrases(
             lastSet = "Last set! Go!",
             halfway = "Halfway there!",
             oneMinuteLeft = "One minute left",
+            tenSecondsLeft = "Ten seconds left",
             finished = "Time! Great work.",
             round = { "Round $it" },
             roundGo = { "Round $it, go!" },
@@ -273,6 +276,7 @@ data class Phrases(
             lastSet = "Dernière série ! C'est parti !",
             halfway = "À mi-parcours !",
             oneMinuteLeft = "Plus qu'une minute",
+            tenSecondsLeft = "Plus que dix secondes",
             finished = "Terminé ! Bravo.",
             round = { "Round $it" },
             roundGo = { "Round $it, c'est parti !" },

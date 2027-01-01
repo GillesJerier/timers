@@ -13,7 +13,7 @@ The app was first called Gorilla Timer: its package, its backup format and the A
 - **Training week:** share the weekly program PDF with the app (Android 15 or newer), pick the track, and the day's session is on the home screen. The PDF is read on the phone; lines the app doesn't understand are shown word for word.
 - **Modes:** For Time (optional cap), AMRAP, EMOM (or Death by: no round limit), Tabata, Custom intervals, and Mix (chain any of them with rests).
 - Get-ready countdown, big digital clock (portrait and landscape), colour per phase, round counter with splits.
-- Beeps, voice cues in English or French ("Go", "Rest", "Round 3", "Halfway", "One minute left"…), vibration.
+- Beeps, voice cues in English or French ("Go", "Rest, 1 minute", "Round 3", "Halfway", "One minute left", "Ten seconds left" in rests…), vibration.
 - Keeps running with the screen off: a foreground service with a notification (pause / stop) and a wake lock.
 - Presets, workout history and settings, stored on the phone.
 
@@ -32,8 +32,8 @@ The program documents are paid content and this repository is public: never comm
 The tests use made-up sessions.
 
 ## Getting the APK
-The **Android APK** GitHub Actions workflow builds the app on every push that touches `android/`,
-then publishes it as the release `apk-latest`. On the phone, open
+The **Android APK** GitHub Actions workflow builds the app on every push to `master` or a `claude/` branch, and on every pull request to `master`, that touches `android/`.
+On `master` it then signs it and publishes it as the release `apk-latest`. On the phone, open
 `https://github.com/GillesJerier/timers/releases/latest/download/gorilla-timer.apk`,
 then allow your browser to install unknown apps.
 
@@ -51,12 +51,13 @@ To try it with your own data, export a backup from Gorilla Training and restore 
 The pre-release is deleted with its branch.
 
 ## Signing
-Every update must be signed with the same key, or Android refuses it. The workflow reads the key from two
-repository secrets (Settings → Secrets and variables → Actions):
+Every update must be signed with the same key, or Android refuses it. The `release` job of the workflow
+signs the APK with two secrets of the **`release` environment** (Settings → Environments → release), which
+only `master` can use; the build job, which runs the code of any branch, gets no secret:
 - `SIGNING_KEYSTORE_BASE64`: the keystore file, base64-encoded
 - `SIGNING_PASSWORD`: its password (key alias `gorilla`)
 
-Without them the APK is signed with a throwaway debug key, so an update needs the old app uninstalled first.
+Without them nothing is published: the release job stops with an error.
 Keep a copy of the keystore somewhere safe: if it's lost, the app has to be uninstalled (losing presets and history) before
 a build signed with a new key can be installed. Never commit it.
 
