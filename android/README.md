@@ -37,6 +37,19 @@ then publishes it as the release `apk-latest`. On the phone, open
 `https://github.com/GillesJerier/timers/releases/latest/download/gorilla-timer.apk`,
 then allow your browser to install unknown apps.
 
+### Trying a branch before it reaches master
+Every other branch, and every pull request from this repository, is built as **Gorilla (test)**
+(`com.gorilla.timer.preview`): the same release build, installed next to Gorilla Training with
+its own data, so the real app is never touched. It is published as the pre-release
+`preview-<branch>`, with `/` in the branch name turned into `-`:
+
+`https://github.com/GillesJerier/timers/releases/download/preview-<branch>/gorilla-test.apk`
+
+The link is also in the summary of the workflow run. The test app is signed with a debug key that
+changes from one build to the next: uninstall the previous test app before installing a newer one.
+To try it with your own data, export a backup from Gorilla Training and restore it in the test app.
+The pre-release is deleted with its branch.
+
 ## Signing
 Every update must be signed with the same key, or Android refuses it. The workflow reads the key from two
 repository secrets (Settings → Secrets and variables → Actions):

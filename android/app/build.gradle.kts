@@ -56,6 +56,16 @@ android {
         debug {
             applicationIdSuffix = ".debug"
         }
+        // The APK of a branch, to try it on the phone before it reaches master: the release build
+        // as another app ("Gorilla (test)"), next to the real one and with its own data. Signed
+        // with the debug key: the release key stays with master.
+        create("preview") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-test"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
 
     compileOptions {

@@ -55,10 +55,13 @@ jobs:
           retention-days: 7
 
       # Without a key, Gradle signs with a throwaway one; the release job replaces that signature.
+      # master: the release APK. Any other branch: the same build as the "Gorilla (test)" app.
       - name: Build the APK
+        env:
+          TASK: ${{ github.ref == 'refs/heads/master' && ':app:assembleRelease' || ':app:assemblePreview' }}
         run: |
           set -o pipefail
-          ./gradlew --no-daemon :app:assembleRelease 2>&1 | tee -a build.log
+          ./gradlew --no-daemon "$TASK" 2>&1 | tee -a build.log
 
       - name: Report build errors
         if: failure()
@@ -74,6 +77,48 @@ jobs:
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 1
+
+      - name: Hand the test APK over to the preview job
+        if: github.ref != 'refs/heads/master'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-preview
+          path: android/app/build/outputs/apk/preview/app-preview.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  # Other branches: publishes the test APK as a pre-release of its own, without running any code
+  # of the repository. Not for forks or Dependabot, whose token can't publish.
+  preview:
+    needs: build
+    if: >-
+      github.ref != 'refs/heads/master' && github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk-preview
+
+      - name: Publish as the test build of the branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          tag="preview-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9._-' '-')"
+          mv app-preview.apk gorilla-test.apk
+          gh release delete "$tag" --cleanup-tag --yes || true
+          gh release create "$tag" gorilla-test.apk \
+            --prerelease --latest=false \
+            --target "$GITHUB_SHA" \
+            --title "Gorilla (test): $BRANCH (build ${GITHUB_RUN_NUMBER})" \
+            --notes "Test build of \`$BRANCH\` (${GITHUB_SHA::7}). Installs next to Gorilla Training as \"Gorilla (test)\", with its own data. Uninstall the previous test app before installing a newer one."
+          url="https://github.com/$GH_REPO/releases/download/$tag/gorilla-test.apk"
+          echo "Test APK: $url" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Test APK::$url"
 
   # Only master: signs and publishes, without running any code of the repository.
   release:
