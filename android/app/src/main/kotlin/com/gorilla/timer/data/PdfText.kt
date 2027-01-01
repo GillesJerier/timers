@@ -7,6 +7,9 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import androidx.annotation.RequiresApi
+import com.gorilla.timer.core.Limits
+import com.gorilla.timer.core.TooLargeException
+import com.gorilla.timer.core.copyAtMost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -31,8 +34,10 @@ object PdfTextReader {
         try {
             try {
                 (context.contentResolver.openInputStream(uri) ?: throw IOException("No content")).use { input ->
-                    copy.outputStream().use { input.copyTo(it) }
+                    copy.outputStream().use { copyAtMost(input, it, Limits.MAX_FILE_BYTES) }
                 }
+            } catch (e: TooLargeException) {
+                throw PdfReadException("This file is too large to be a training week (over ${Limits.MAX_FILE_BYTES / (1024 * 1024)} MB).", e)
             } catch (e: IOException) {
                 throw PdfReadException("This file can't be opened. Save it on your phone, then try again.", e)
             } catch (e: SecurityException) {
@@ -60,10 +65,14 @@ object PdfTextReader {
     private suspend fun extract(name: String, file: File): PdfText =
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
             PdfRenderer(fd).use { pdf ->
+                if (pdf.pageCount > Limits.MAX_PDF_PAGES) {
+                    throw PdfReadException("This PDF has ${pdf.pageCount} pages: too many for a training week.")
+                }
                 val text = StringBuilder()
                 for (i in 0 until pdf.pageCount) {
                     coroutineContext.ensureActive()
                     pdf.openPage(i).use { page -> page.textContents.forEach { text.append(it.text).append('\n') } }
+                    if (text.length > Limits.MAX_PDF_CHARS) throw PdfReadException("This PDF holds too much text for a training week.")
                 }
                 PdfText(name, pdf.pageCount, text.toString())
             }

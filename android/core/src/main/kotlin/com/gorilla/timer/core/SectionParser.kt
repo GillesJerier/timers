@@ -43,8 +43,16 @@ object SectionParser {
     private val FOR_TIME = Regex("""^For Time:?$""", IC)
     private val PER_SIDE_NOTE = Regex("""\((\d+/side)\)""")
 
+    /** A number too large to mean anything: its line is left unread. */
+    private class NumberTooLarge : RuntimeException()
+
     private fun MatchResult.at(i: Int): String? = groups[i]?.value?.takeIf { it.isNotEmpty() }
-    private fun span(a: String?, b: String?, factor: Int = 1) = Span(a!!.toInt(), (b ?: a).toInt()) * factor
+
+    /** The digits matched by `\d+`, or [NumberTooLarge] past [Limits.MAX_NUMBER]. */
+    private fun int(digits: String?): Int =
+        digits!!.toIntOrNull()?.takeIf { it <= Limits.MAX_NUMBER } ?: throw NumberTooLarge()
+
+    private fun span(a: String?, b: String?, factor: Int = 1) = Span(int(a), int(b ?: a)) * factor
     private fun seconds(a: String?, b: String?, unit: String?) = span(a, b, if (unit!!.lowercase().startsWith("min")) 60 else 1)
 
     fun parse(section: ProgramSection): ParsedSection {
@@ -84,27 +92,31 @@ object SectionParser {
         val warmups = mutableListOf<PlannedSet>()
         val sets = mutableListOf<PlannedSet>()
         for (l in body.drop(1)) {
-            val head = WORKING_SETS.find(l)
-            if (head != null) {
-                planned = head.at(1)!!.toInt()
-                rest = seconds(head.at(2), head.at(3), head.at(4))
-                continue
-            }
-            val m = SET.find(l)
-            val text = m?.at(2)
-            val reps = text?.let { SET_REPS.find(it) }
-            if (m == null || text == null || reps == null) {
+            try {
+                val head = WORKING_SETS.find(l)
+                if (head != null) {
+                    planned = int(head.at(1))
+                    rest = seconds(head.at(2), head.at(3), head.at(4))
+                    continue
+                }
+                val m = SET.find(l)
+                val text = m?.at(2)
+                val reps = text?.let { SET_REPS.find(it) }
+                if (m == null || text == null || reps == null) {
+                    unread += l
+                    continue
+                }
+                val set = PlannedSet(
+                    reps = if (reps.at(3) != null) null else span(reps.at(1), reps.at(2)),
+                    perSide = reps.at(4) != null,
+                    tempo = TEMPO.find(text)?.at(1),
+                    rpe = SET_RPE.find(text)?.let { span(it.at(1), it.at(2)) },
+                    loadOfSet = SET_LOAD.find(text)?.at(1)?.let(::int),
+                )
+                if (m.at(1)!!.startsWith("Warm")) warmups += set else sets += set
+            } catch (e: NumberTooLarge) {
                 unread += l
-                continue
             }
-            val set = PlannedSet(
-                reps = if (reps.at(3) != null) null else span(reps.at(1), reps.at(2)),
-                perSide = reps.at(4) != null,
-                tempo = TEMPO.find(text)?.at(1),
-                rpe = SET_RPE.find(text)?.let { span(it.at(1), it.at(2)) },
-                loadOfSet = SET_LOAD.find(text)?.at(1)?.toInt(),
-            )
-            if (m.at(1)!!.startsWith("Warm")) warmups += set else sets += set
         }
         if (planned != sets.size) unread += "${sets.size} sets read, ${planned ?: "none"} announced"
         return SectionContent.Strength(body[0], rest, warmups, sets)
@@ -115,18 +127,22 @@ object SectionParser {
         var before: Move? = null
         val moves = mutableListOf<Move>()
         for (l in body) {
-            val rest = REST.find(l)
-            val count = ROUNDS.find(l)
-            val numbered = NUMBERED.find(l)
-            when {
-                count != null -> rounds = span(count.at(1), count.at(2))
-                numbered != null -> dosedMove(numbered.at(1)!!)?.let { moves += it } ?: run { unread += l }
-                l == "+" -> Unit
-                l == "directly into" && moves.isNotEmpty() -> moves.changeLast { it.copy(restSeconds = Span(0)) }
-                rest != null && moves.isNotEmpty() ->
-                    moves.changeLast { it.copy(restSeconds = seconds(rest.at(1), rest.at(2), rest.at(3))) }
-                moves.isEmpty() && dosedMove(l) != null -> before = dosedMove(l)
-                else -> unread += l
+            try {
+                val rest = REST.find(l)
+                val count = ROUNDS.find(l)
+                val numbered = NUMBERED.find(l)
+                when {
+                    count != null -> rounds = span(count.at(1), count.at(2))
+                    numbered != null -> dosedMove(numbered.at(1)!!)?.let { moves += it } ?: run { unread += l }
+                    l == "+" -> Unit
+                    l == "directly into" && moves.isNotEmpty() -> moves.changeLast { it.copy(restSeconds = Span(0)) }
+                    rest != null && moves.isNotEmpty() ->
+                        moves.changeLast { it.copy(restSeconds = seconds(rest.at(1), rest.at(2), rest.at(3))) }
+                    moves.isEmpty() && dosedMove(l) != null -> before = dosedMove(l)
+                    else -> unread += l
+                }
+            } catch (e: NumberTooLarge) {
+                unread += l
             }
         }
         return SectionContent.Circuit(rounds, before, moves)
@@ -135,62 +151,66 @@ object SectionParser {
     private fun conditioning(body: List<String>, unread: MutableList<String>): SectionContent {
         val parts = mutableListOf<ConditioningPart>()
         for (l in body) {
-            val rest = REST.find(l)
-            val sets = ROUNDS.find(l)
-            val part = parts.lastOrNull()
-            fun change(f: (ConditioningPart) -> ConditioningPart) = parts.changeLast(f)
-            fun add(move: Move?) = if (move != null) change { it.copy(moves = it.moves + move) } else unread += l
+            try {
+                val rest = REST.find(l)
+                val sets = ROUNDS.find(l)
+                val part = parts.lastOrNull()
+                fun change(f: (ConditioningPart) -> ConditioningPart) = parts.changeLast(f)
+                fun add(move: Move?) = if (move != null) change { it.copy(moves = it.moves + move) } else unread += l
 
-            val emom = EMOM.find(l)
-            val roundsForTime = ROUNDS_FOR_TIME.find(l)
-            val every = EVERY.find(l)
-            val minute = EMOM_MINUTE.find(l)
-            val clock = CLOCK.find(l)
-            val scheme = SCHEME.find(l)
-            val between = BETWEEN.find(l)
-            when {
-                clock != null -> parts += ConditioningPart(
-                    if (clock.at(2)!!.lowercase() == "running") PartFormat.LADDER else PartFormat.CONTINUOUS,
-                    seconds = span(clock.at(1), null, 60),
-                )
-                emom != null -> parts += ConditioningPart(PartFormat.EMOM, span(emom.at(1), emom.at(2), 60), intervalSeconds = 60)
-                roundsForTime != null ->
-                    parts += ConditioningPart(PartFormat.FOR_TIME, rounds = span(roundsForTime.at(1), roundsForTime.at(2)))
-                every != null -> parts += ConditioningPart(
-                    PartFormat.INTERVAL,
-                    rounds = span(every.at(3), every.at(4)),
-                    intervalSeconds = every.at(1)!!.toInt() * 60 + every.at(2)!!.toInt(),
-                )
-                minute != null && part?.format == PartFormat.EMOM ->
-                    add(freeMove(minute.at(2)!!)?.copy(minute = minute.at(1)!!.toInt()))
-                FOR_TIME.matches(l) -> parts += ConditioningPart(PartFormat.FOR_TIME)
-                sets != null -> parts += ConditioningPart(PartFormat.SETS, rounds = span(sets.at(1), sets.at(2)))
-                l == "Right into" || (rest == null && l == l.uppercase() && l.any(Char::isLetter)) -> Unit
-                part == null -> unread += l
-                rest != null -> {
-                    val r = seconds(rest.at(1), rest.at(2), rest.at(3))
-                    when {
-                        rest.at(4).orEmpty().contains("between sets", true) || part.format == PartFormat.FOR_TIME ->
-                            change { it.copy(restSeconds = r) }
-                        part.moves.isNotEmpty() ->
-                            change { p -> p.copy(moves = p.moves.dropLast(1) + p.moves.last().copy(restSeconds = r)) }
-                        else -> unread += l
-                    }
-                }
-                scheme != null -> change {
-                    it.copy(
-                        repScheme = scheme.at(1)!!.split("-").map(String::toInt),
-                        repsAddedPerRound = scheme.at(3)?.toInt() ?: it.repsAddedPerRound,
+                val emom = EMOM.find(l)
+                val roundsForTime = ROUNDS_FOR_TIME.find(l)
+                val every = EVERY.find(l)
+                val minute = EMOM_MINUTE.find(l)
+                val clock = CLOCK.find(l)
+                val scheme = SCHEME.find(l)
+                val between = BETWEEN.find(l)
+                when {
+                    clock != null -> parts += ConditioningPart(
+                        if (clock.at(2)!!.lowercase() == "running") PartFormat.LADDER else PartFormat.CONTINUOUS,
+                        seconds = span(clock.at(1), null, 60),
                     )
+                    emom != null -> parts += ConditioningPart(PartFormat.EMOM, span(emom.at(1), emom.at(2), 60), intervalSeconds = 60)
+                    roundsForTime != null ->
+                        parts += ConditioningPart(PartFormat.FOR_TIME, rounds = span(roundsForTime.at(1), roundsForTime.at(2)))
+                    every != null -> parts += ConditioningPart(
+                        PartFormat.INTERVAL,
+                        rounds = span(every.at(3), every.at(4)),
+                        intervalSeconds = int(every.at(1)) * 60 + int(every.at(2)),
+                    )
+                    minute != null && part?.format == PartFormat.EMOM ->
+                        add(freeMove(minute.at(2)!!)?.copy(minute = int(minute.at(1))))
+                    FOR_TIME.matches(l) -> parts += ConditioningPart(PartFormat.FOR_TIME)
+                    sets != null -> parts += ConditioningPart(PartFormat.SETS, rounds = span(sets.at(1), sets.at(2)))
+                    l == "Right into" || (rest == null && l == l.uppercase() && l.any(Char::isLetter)) -> Unit
+                    part == null -> unread += l
+                    rest != null -> {
+                        val r = seconds(rest.at(1), rest.at(2), rest.at(3))
+                        when {
+                            rest.at(4).orEmpty().contains("between sets", true) || part.format == PartFormat.FOR_TIME ->
+                                change { it.copy(restSeconds = r) }
+                            part.moves.isNotEmpty() ->
+                                change { p -> p.copy(moves = p.moves.dropLast(1) + p.moves.last().copy(restSeconds = r)) }
+                            else -> unread += l
+                        }
+                    }
+                    scheme != null -> change {
+                        it.copy(
+                            repScheme = scheme.at(1)!!.split("-").map(::int),
+                            repsAddedPerRound = scheme.at(3)?.let(::int) ?: it.repsAddedPerRound,
+                        )
+                    }
+                    between != null -> {
+                        val text = between.at(1)!!
+                        val move = freeMove(text.replace(Regex(""" \((\d+/side)\)"""), "").trim())
+                        if (move == null) unread += l
+                        else change { it.copy(betweenRounds = move.copy(note = PER_SIDE_NOTE.find(text)?.at(1) ?: move.note)) }
+                    }
+                    part.repScheme.isNotEmpty() -> add(Move(TEMPO.replaceFirst(l, "").trim(), tempo = TEMPO.find(l)?.at(1)))
+                    else -> add(freeMove(l))
                 }
-                between != null -> {
-                    val text = between.at(1)!!
-                    val move = freeMove(text.replace(Regex(""" \((\d+/side)\)"""), "").trim())
-                    if (move == null) unread += l
-                    else change { it.copy(betweenRounds = move.copy(note = PER_SIDE_NOTE.find(text)?.at(1) ?: move.note)) }
-                }
-                part.repScheme.isNotEmpty() -> add(Move(TEMPO.replaceFirst(l, "").trim(), tempo = TEMPO.find(l)?.at(1)))
-                else -> add(freeMove(l))
+            } catch (e: NumberTooLarge) {
+                unread += l
             }
         }
         if (parts.isEmpty() || parts.any { it.moves.isEmpty() }) unread += "No exercise found in this part"
@@ -209,7 +229,7 @@ object SectionParser {
     /** "10-15 reps", "30 sec/side", "3 reps/side with 5 sec stretch": a move still without a name. */
     private fun dose(text: String): Move? {
         val t = text.trim().trimEnd('.')
-        WITH_HOLD.find(t)?.let { return dose(it.at(1)!!)?.copy(holdSeconds = it.at(2)!!.toInt()) }
+        WITH_HOLD.find(t)?.let { return dose(it.at(1)!!)?.copy(holdSeconds = int(it.at(2))) }
         DOSE.find(t)?.let { m ->
             val isReps = m.at(3)!!.lowercase().startsWith("rep")
             return Move(
@@ -221,7 +241,7 @@ object SectionParser {
             )
         }
         val m = DOSE_DISTANCE.find(t) ?: return null
-        val n = m.at(1)!!.toInt()
+        val n = int(m.at(1))
         return if (m.at(2) == "m") Move("", meters = Span(n), perSide = m.at(3) != null)
         else Move("", feet = n, perSide = m.at(3) != null)
     }
@@ -237,7 +257,7 @@ object SectionParser {
         NAME_SECONDS.find(t)?.let { return Move(it.at(1)!!, seconds = span(it.at(2), null), note = it.at(3), tempo = tempo) }
         CALORIES.find(t)?.let { m ->
             val name = m.at(1) ?: m.at(4) ?: return null
-            return Move(name, calories = Pair2(m.at(2)!!.toInt(), m.at(3)!!.toInt()), note = m.at(5), tempo = tempo)
+            return Move(name, calories = Pair2(int(m.at(2)), int(m.at(3))), note = m.at(5), tempo = tempo)
         }
         SECONDS_NAME.find(t)?.let { return Move(it.at(3)!!, seconds = span(it.at(1), it.at(2)), tempo = tempo) }
         METERS_NAME.find(t)?.let { return Move(it.at(4)!!, meters = span(it.at(1), it.at(2)), perSide = it.at(3) != null, tempo = tempo) }
@@ -250,7 +270,7 @@ object SectionParser {
         return Move(
             name = (if (load != null) m.at(4)!!.substring(0, load.range.first) else m.at(4)!!).trim(),
             reps = span(m.at(1), m.at(2)),
-            loadLb = load?.let { Pair2(it.at(1)!!.toInt(), it.at(2)!!.toInt()) },
+            loadLb = load?.let { Pair2(int(it.at(1)), int(it.at(2))) },
             note = m.at(3),
             tempo = tempo,
         )

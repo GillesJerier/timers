@@ -45,6 +45,7 @@ import com.gorilla.timer.core.DayKind
 import com.gorilla.timer.core.ProgramDay
 import com.gorilla.timer.core.ProgramReader
 import com.gorilla.timer.core.ProgramWeek
+import com.gorilla.timer.core.ReadIssue
 import com.gorilla.timer.core.kind
 import com.gorilla.timer.core.otherBlocks
 import com.gorilla.timer.core.title
@@ -53,6 +54,7 @@ import com.gorilla.timer.data.PdfReadException
 import com.gorilla.timer.data.PdfText
 import com.gorilla.timer.data.PdfTextReader
 import com.gorilla.timer.data.WeekStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -60,7 +62,8 @@ import java.time.LocalDate
 private sealed interface ImportState {
     data object Reading : ImportState
     data class Failed(val message: String, val pdf: PdfText? = null) : ImportState
-    data class Ready(val pdf: PdfText, val weeks: List<ProgramWeek>) : ImportState
+    /** [issues] are worked out here, before showing anything, for each week in the order of [weeks]. */
+    data class Ready(val pdf: PdfText, val weeks: List<ProgramWeek>, val issues: List<List<ReadIssue>>) : ImportState
 }
 
 /** Reads the shared PDF, shows what was found in it, and adds the week once confirmed. */
@@ -70,16 +73,25 @@ fun ImportScreen(uri: Uri, store: WeekStore, onBack: () -> Unit, onPick: () -> U
     var state by remember(uri) { mutableStateOf<ImportState>(ImportState.Reading) }
 
     LaunchedEffect(uri) {
+        var pdf: PdfText? = null
         state = try {
-            val pdf = PdfTextReader.read(context.applicationContext, uri)
-            val weeks = withContext(Dispatchers.Default) { ProgramReader.read(pdf.text) }
-            when {
-                pdf.text.isBlank() -> ImportState.Failed("This PDF holds pictures, not text, so it can't be read.")
-                weeks.isEmpty() -> ImportState.Failed("No training week was found in ${pdf.name}. Its layout may have changed.", pdf)
-                else -> ImportState.Ready(pdf, weeks)
+            val read = PdfTextReader.read(context.applicationContext, uri).also { pdf = it }
+            val (weeks, issues) = withContext(Dispatchers.Default) {
+                val weeks = ProgramReader.read(read.text)
+                weeks to weeks.map(ProgramReader::check)
             }
+            when {
+                read.text.isBlank() -> ImportState.Failed("This PDF holds pictures, not text, so it can't be read.")
+                weeks.isEmpty() -> ImportState.Failed("No training week was found in ${read.name}. Its layout may have changed.", read)
+                else -> ImportState.Ready(read, weeks, issues)
+            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: PdfReadException) {
             ImportState.Failed(e.message.orEmpty())
+        } catch (e: Exception) {
+            // The text was read but not understood: say so rather than stop the app.
+            ImportState.Failed("This PDF couldn't be understood (${e.javaClass.simpleName}).", pdf)
         }
     }
 
@@ -95,7 +107,7 @@ fun ImportScreen(uri: Uri, store: WeekStore, onBack: () -> Unit, onPick: () -> U
                 PillButton("Choose another PDF", onClick = onPick, style = PillStyle.Primary)
                 if (s.pdf != null) PillButton("Share the text read", onClick = { context.shareText(s.pdf) })
             }
-            is ImportState.Ready -> Found(s.pdf, s.weeks, store) { week ->
+            is ImportState.Ready -> Found(s.pdf, s.weeks, s.issues, store) { week ->
                 if (store.add(week)) onAdded(week)
                 else Toast.makeText(context, "The week couldn't be saved. Is the storage full?", Toast.LENGTH_LONG).show()
             }
@@ -113,12 +125,12 @@ private fun Message(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Found(pdf: PdfText, weeks: List<ProgramWeek>, store: WeekStore, onAdd: (ProgramWeek) -> Unit) {
+private fun Found(pdf: PdfText, weeks: List<ProgramWeek>, allIssues: List<List<ReadIssue>>, store: WeekStore, onAdd: (ProgramWeek) -> Unit) {
     val context = LocalContext.current
     var week by remember { mutableStateOf(store.weeks.value.preferred(weeks) ?: weeks.first()) }
     var recovery by remember { mutableStateOf(true) }
     var choosing by remember { mutableStateOf(false) }
-    val issues = remember(week) { ProgramReader.check(week) }
+    val issues = allIssues.getOrNull(weeks.indexOf(week)).orEmpty()
     val training = remember(week) { week.days.filter { it.kind == DayKind.TRAINING } }
     val recoveryDays = remember(week) { week.days.filter { it.kind == DayKind.RECOVERY } }
     val replaced = store.weeks.value.weekOf(week.start)

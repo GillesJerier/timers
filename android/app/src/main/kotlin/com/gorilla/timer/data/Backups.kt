@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.util.AtomicFile
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +15,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.io.File
 import java.io.IOException
 import java.time.LocalDate
 
@@ -46,18 +48,38 @@ class Backups(
 
     suspend fun export(): String = storage.exportBackup(weeks.weeks.value, log.allSets(), log.allTimes())
 
-    /** Training log first: if the database refuses it, nothing else has changed. */
-    suspend fun restore(backup: Backup): Boolean = withContext(Dispatchers.IO) {
+    /** [NO_COPY]: the current state couldn't be kept, so nothing was changed. */
+    enum class Restored { ALL, PARTLY, NOTHING, NO_COPY }
+
+    /**
+     * Keeps a copy of the current state in [BEFORE_RESTORE] first: if it can't be written, nothing
+     * is changed. Then the training log: if the database refuses it, nothing else has changed.
+     */
+    suspend fun restore(backup: Backup): Restored = withContext(Dispatchers.IO) {
+        try {
+            val copy = AtomicFile(File(context.filesDir, BEFORE_RESTORE))
+            val out = copy.startWrite()
+            try {
+                out.write(export().toByteArray())
+                copy.finishWrite(out)
+            } catch (e: IOException) {
+                copy.failWrite(out)
+                throw e
+            }
+        } catch (e: Exception) {
+            Log.e("Backups", "Current state not kept, restore cancelled", e)
+            return@withContext Restored.NO_COPY
+        }
         try {
             val sets = backup.sets
             if (sets != null) log.replaceAll(sets, backup.roundTimes.orEmpty())
         } catch (e: Exception) {
             Log.e("Backups", "Training log not restored", e)
-            return@withContext false
+            return@withContext Restored.NOTHING
         }
         val weeksRestored = backup.weeks?.let { weeks.replaceAll(it) } ?: true
         storage.restore(backup)
-        weeksRestored
+        if (weeksRestored) Restored.ALL else Restored.PARTLY
     }
 
     /** Turns automatic backups on in this folder and writes the first one; null turns them off. */
@@ -112,5 +134,8 @@ class Backups(
 
     private companion object {
         const val KEPT_DAYS = 7
+
+        /** The state just before the last restore, in the app's private files. */
+        const val BEFORE_RESTORE = "before-restore.json"
     }
 }

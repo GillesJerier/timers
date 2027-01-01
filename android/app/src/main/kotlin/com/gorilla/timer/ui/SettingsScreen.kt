@@ -50,6 +50,9 @@ import com.gorilla.timer.data.Backup
 import com.gorilla.timer.data.Backups
 import com.gorilla.timer.data.HealthConnect
 import com.gorilla.timer.data.TrainingLog
+import com.gorilla.timer.core.Limits
+import com.gorilla.timer.core.TooLargeException
+import com.gorilla.timer.core.readAtMost
 import com.gorilla.timer.core.trainingCsv
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -372,13 +375,17 @@ private fun BackupSection(storage: Storage, backups: Backups) {
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val text = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() } }.getOrNull()
+                runCatching {
+                    context.contentResolver.openInputStream(uri)!!.use { readAtMost(it, Limits.MAX_FILE_BYTES).decodeToString() }
+                }
             }
-            if (text == null) {
-                toast("Couldn't read that file")
+            val tooLarge = text.exceptionOrNull() is TooLargeException
+            val read = text.getOrNull()
+            if (read == null) {
+                toast(if (tooLarge) "This file is too large to be a Gorilla Training backup." else "Couldn't read that file")
                 return@launch
             }
-            storage.parseBackup(text)
+            storage.parseBackup(read)
                 .onSuccess { pending = it }
                 .onFailure { toast(it.message ?: "This file isn't a Gorilla Training backup.") }
         }
@@ -409,7 +416,16 @@ private fun BackupSection(storage: Storage, backups: Backups) {
             confirm = "Restore",
             onConfirm = {
                 pending = null
-                scope.launch { toast(if (backups.restore(backup)) "Backup restored" else "The backup couldn't be fully restored") }
+                scope.launch {
+                    toast(
+                        when (backups.restore(backup)) {
+                            Backups.Restored.ALL -> "Backup restored"
+                            Backups.Restored.PARTLY -> "The backup couldn't be fully restored"
+                            Backups.Restored.NOTHING -> "The backup couldn't be restored"
+                            Backups.Restored.NO_COPY -> "Nothing was restored: the current data couldn't be kept first"
+                        },
+                    )
+                }
             },
             onDismiss = { pending = null },
         )
