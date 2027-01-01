@@ -13,7 +13,7 @@ The app was first called Gorilla Timer: its package, its backup format and the A
 - **Training week:** share the weekly program PDF with the app (Android 15 or newer), pick the track, and the day's session is on the home screen. The PDF is read on the phone; lines the app doesn't understand are shown word for word.
 - **Modes:** For Time (optional cap), AMRAP, EMOM (or Death by: no round limit), Tabata, Custom intervals, and Mix (chain any of them with rests).
 - Get-ready countdown, big digital clock (portrait and landscape), colour per phase, round counter with splits.
-- Beeps, voice cues in English or French ("Go", "Rest", "Round 3", "Halfway", "One minute left"…), vibration.
+- Beeps, voice cues in English or French ("Go", "Rest, 1 minute", "Round 3", "Halfway", "One minute left", "Ten seconds left" in rests…), vibration.
 - Keeps running with the screen off: a foreground service with a notification (pause / stop) and a wake lock.
 - Presets, workout history and settings, stored on the phone.
 

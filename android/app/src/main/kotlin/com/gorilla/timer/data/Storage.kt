@@ -43,6 +43,8 @@ data class Settings(
     val countdownSeconds: Int = 3,
     val halfway: Boolean = true,
     val oneMinuteLeft: Boolean = true,
+    /** "Ten seconds left" in the rests. */
+    val tenSecondsLeft: Boolean = true,
     val minuteMarks: Boolean = true,
     /** Send each finished session to Health Connect. */
     val healthConnect: Boolean = false,
@@ -53,6 +55,7 @@ data class Settings(
         countdownSeconds = countdownSeconds,
         halfway = halfway,
         oneMinuteLeft = oneMinuteLeft,
+        tenSecondsLeft = tenSecondsLeft,
         minuteMarks = minuteMarks,
     )
 }
