@@ -32,18 +32,19 @@ The program documents are paid content and this repository is public: never comm
 The tests use made-up sessions.
 
 ## Getting the APK
-The **Android APK** GitHub Actions workflow builds the app on every push that touches `android/`,
-then publishes it as the release `apk-latest`. On the phone, open
+The **Android APK** GitHub Actions workflow builds the app on every push to `master` or a `claude/` branch, and on every pull request to `master`, that touches `android/`.
+On `master` it then signs it and publishes it as the release `apk-latest`. On the phone, open
 `https://github.com/GillesJerier/timers/releases/latest/download/gorilla-timer.apk`,
 then allow your browser to install unknown apps.
 
 ## Signing
-Every update must be signed with the same key, or Android refuses it. The workflow reads the key from two
-repository secrets (Settings → Secrets and variables → Actions):
+Every update must be signed with the same key, or Android refuses it. The `release` job of the workflow
+signs the APK with two secrets of the **`release` environment** (Settings → Environments → release), which
+only `master` can use; the build job, which runs the code of any branch, gets no secret:
 - `SIGNING_KEYSTORE_BASE64`: the keystore file, base64-encoded
 - `SIGNING_PASSWORD`: its password (key alias `gorilla`)
 
-Without them the APK is signed with a throwaway debug key, so an update needs the old app uninstalled first.
+Without them nothing is published: the release job stops with an error.
 Keep a copy of the keystore somewhere safe: if it's lost, the app has to be uninstalled (losing presets and history) before
 a build signed with a new key can be installed. Never commit it.
 
