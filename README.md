@@ -18,9 +18,12 @@ On the phone, open this link, then allow the browser to install unknown apps:
 
 - **Timers:** For Time, AMRAP, EMOM (or Death by), Tabata, custom intervals, and Mix to chain
   them with rests. Big clock, round counter with splits, presets and history.
-- **Voice and sounds:** beeps, vibration, and a voice in English or French that announces each
-  phase ("Get ready", "Round 3, go!", "Rest, 1 minute"), "Halfway there!" and "One minute left"
-  in work phases, and "Time! Great work." at the end.
+- **Voice and sounds:** beeps, vibration, and a voice in English or French. It announces:
+  - each phase: "Get ready", "Round 3, go!", "Rest, 1 minute";
+  - in work phases, "Halfway there!" and, in those of 3 minutes or more, "One minute left";
+  - in rests, "One minute left" when they last longer than 1 minute, and "Ten seconds left"
+    when they last longer than 10 seconds;
+  - "Time! Great work." at the end.
 - **Keeps running** with the screen off or the app in the background.
 - **Training week:** share the weekly program PDF with the app and pick the track; each day's
   session is on the home screen, with a timer ready for each block it can read. The PDF is read
