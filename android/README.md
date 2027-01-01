@@ -32,7 +32,7 @@ The program documents are paid content and this repository is public: never comm
 The tests use made-up sessions.
 
 ## Getting the APK
-The **Android APK** GitHub Actions workflow builds the app on every push that touches `android/`.
+The **Android APK** GitHub Actions workflow builds the app on every push to `master` or a `claude/` branch, and on every pull request to `master`, that touches `android/`.
 On `master` it then signs it and publishes it as the release `apk-latest`. On the phone, open
 `https://github.com/GillesJerier/timers/releases/latest/download/gorilla-timer.apk`,
 then allow your browser to install unknown apps.
