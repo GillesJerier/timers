@@ -1,0 +1,19 @@
+version: 2
+updates:
+  # Gradle plugins, libraries and the wrapper.
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+    groups:
+      gradle:
+        patterns: ['*']
+
+  # The actions of .github/workflows, kept pinned by full SHA.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
