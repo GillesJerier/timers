@@ -190,4 +190,42 @@ class CueDetectorTest {
         val cues = run(Workout("f", WorkoutType.FOR_TIME, listOf(Block.ForTime(5 * 60)), prepSeconds = 0), 500)
         assertEquals(listOf(1, 2, 3, 4), cues.filterIsInstance<Cue.MinutesElapsed>().map { it.minutes })
     }
+
+    /** The cues of one rest of [seconds], between two short work phases. */
+    private fun restCues(seconds: Int, options: CueOptions = CueOptions()): List<Cue> {
+        val w = Workout("m", WorkoutType.MIX, listOf(Block.Amrap(15), Block.Rest(seconds), Block.Amrap(15)), prepSeconds = 0)
+        val all = run(w, 250, options)
+        val restStart = all.indexOfFirst { it is Cue.SegmentStarted && it.segment.kind == SegmentKind.REST }
+        val restEnd = all.indexOfLast { it is Cue.SegmentStarted && it.segment.kind == SegmentKind.WORK }
+        return all.subList(restStart, restEnd)
+    }
+
+    @Test
+    fun restsAnnounceOneMinuteLeftWhenLongerThanOneMinute() {
+        assertEquals(1, restCues(90).count { it == Cue.OneMinuteLeft })
+        assertEquals(1, restCues(61).count { it == Cue.OneMinuteLeft })
+        assertEquals(0, restCues(60).count { it == Cue.OneMinuteLeft })
+        assertEquals(0, restCues(90, CueOptions(oneMinuteLeft = false)).count { it == Cue.OneMinuteLeft })
+        // Tabata and interval rests are rests too.
+        val tabata = run(Workout("t", WorkoutType.TABATA, listOf(Block.Tabata(20, 90, 3)), prepSeconds = 0), 250)
+        assertEquals(2, tabata.count { it == Cue.OneMinuteLeft })
+    }
+
+    @Test
+    fun restsAnnounceTenSecondsLeftWhenLongerThanTenSeconds() {
+        assertEquals(1, restCues(90).count { it == Cue.TenSecondsLeft })
+        assertEquals(1, restCues(11).count { it == Cue.TenSecondsLeft })
+        assertEquals(0, restCues(10).count { it == Cue.TenSecondsLeft })
+        assertEquals(0, restCues(90, CueOptions(tenSecondsLeft = false)).count { it == Cue.TenSecondsLeft })
+        // One minute first, then ten seconds, then the countdown beeps.
+        val order = restCues(90).filter { it == Cue.OneMinuteLeft || it == Cue.TenSecondsLeft || it is Cue.Countdown }
+        assertEquals(listOf(Cue.OneMinuteLeft, Cue.TenSecondsLeft, Cue.Countdown(3), Cue.Countdown(2), Cue.Countdown(1)), order)
+    }
+
+    @Test
+    fun workPhasesDontSayTenSecondsLeft() {
+        val cues = run(Workout("a", WorkoutType.AMRAP, listOf(Block.Amrap(5 * 60)), prepSeconds = 0), 250)
+        assertEquals(0, cues.count { it == Cue.TenSecondsLeft })
+        assertEquals(1, cues.count { it == Cue.OneMinuteLeft })
+    }
 }

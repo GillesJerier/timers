@@ -128,7 +128,9 @@ fun SettingsScreen(storage: Storage, backups: Backups, log: TrainingLog, health:
                 SwitchRow("Halfway", s.halfway, { v -> storage.updateSettings { it.copy(halfway = v) } },
                     description = "\"Halfway there!\" for every work phase of 1 minute or more")
                 SwitchRow("One minute left", s.oneMinuteLeft, { v -> storage.updateSettings { it.copy(oneMinuteLeft = v) } },
-                    description = "For work phases of 3 minutes or more")
+                    description = "For work phases of 3 minutes or more, and rests longer than 1 minute")
+                SwitchRow("10 seconds left", s.tenSecondsLeft, { v -> storage.updateSettings { it.copy(tenSecondsLeft = v) } },
+                    description = "For rests longer than 10 seconds")
                 SwitchRow("Minute marks", s.minuteMarks, { v -> storage.updateSettings { it.copy(minuteMarks = v) } },
                     description = "Announce each minute while For Time counts up")
             }
